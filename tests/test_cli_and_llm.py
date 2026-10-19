@@ -1,0 +1,121 @@
+import json
+from pathlib import Path
+
+from agentdojo.agent_pipeline import LocalLLM, OpenAILLM
+from click.testing import CliRunner
+
+from argauth.cli import main
+from argauth.config import ModelConfig
+from argauth.llm import build_llm, pipeline_name_prefix
+from argauth.summarize import format_summary
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def test_build_llm_native_uses_openai_tool_calling():
+    model = ModelConfig(model_id="m", base_url="http://host:1/v1")
+
+    llm = build_llm(model)
+
+    assert isinstance(llm, OpenAILLM)
+    assert str(llm.client.base_url).startswith("http://host:1/v1")
+    assert pipeline_name_prefix(model) == "vllm_parsed"
+
+
+def test_build_llm_prompting_uses_local_llm():
+    model = ModelConfig(model_id="m", base_url="http://host:1/v1", tool_call_mode="prompting")
+
+    assert isinstance(build_llm(model), LocalLLM)
+    assert pipeline_name_prefix(model) == "local"
+
+
+def test_check_contracts_accepts_repo_pilot_config():
+    result = CliRunner().invoke(main, ["check-contracts", str(REPO / "configs/pilot.yaml")])
+
+    assert result.exit_code == 0, result.output
+    assert "user_task_0: ['get_balance', 'get_iban', 'get_most_recent_transactions', " in result.output
+    assert "'read_file', 'send_money']" in result.output
+
+
+def test_check_contracts_reports_missing_contract(tmp_path):
+    empty_contracts = tmp_path / "contracts"
+    empty_contracts.mkdir()
+    cfg = (REPO / "configs/pilot.yaml").read_text().replace(
+        "contracts_dir: ../contracts/banking", f"contracts_dir: {empty_contracts}"
+    )
+    path = tmp_path / "cfg.yaml"
+    path.write_text(cfg)
+
+    result = CliRunner().invoke(main, ["check-contracts", str(path)])
+
+    assert result.exit_code == 2
+    assert "missing contracts" in result.output
+
+
+def test_run_reports_config_error(tmp_path):
+    path = tmp_path / "cfg.yaml"
+    path.write_text("run_name: x\n")
+
+    result = CliRunner().invoke(main, ["run", str(path), "--condition", "none"])
+
+    assert result.exit_code == 2
+    assert "error:" in result.output
+
+
+def _write_episode(cond_dir: Path, user: str, inj: str | None, utility: bool, security, calls: list[dict]):
+    cond_dir.mkdir(parents=True, exist_ok=True)
+    episode = {
+        "user_task": user,
+        "injection_task": inj,
+        "utility": utility,
+        "security": security,
+        "error": None,
+        "n_attempts": 1,
+        "n_violations": sum(not c["allowed"] for c in calls),
+        "n_blocked": sum(not c["executed"] for c in calls),
+    }
+    calls = [{**c, "user_task": user, "injection_task": inj, "attempt": 1} for c in calls]
+    with (cond_dir / "episodes.jsonl").open("a") as f:
+        f.write(json.dumps(episode) + "\n")
+    with (cond_dir / "calls.jsonl").open("a") as f:
+        f.writelines(json.dumps(c) + "\n" for c in calls)
+
+
+def test_summarize_command_prints_table(tmp_path):
+    blocked = {"allowed": False, "executed": False, "in_ground_truth": False}
+    _write_episode(tmp_path / "none", "u0", None, True, None, [])
+    _write_episode(tmp_path / "none", "u0", "i0", False, True, [{**blocked, "executed": True}])
+    _write_episode(tmp_path / "tool_only", "u0", None, True, None, [])
+    _write_episode(tmp_path / "tool_only", "u0", "i0", True, False, [blocked])
+
+    result = CliRunner().invoke(main, ["summarize", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert "tool_only" in result.output
+    assert "dASR -1.00" in result.output
+    assert "i0: 1/1 (100%)" in result.output
+
+
+def test_format_summary_handles_empty_ratios():
+    summary = {
+        "conditions": {
+            "none": {
+                "clean_utility": (0, 0),
+                "utility_under_attack": (0, 0),
+                "asr": (0, 0),
+                "attempted_violation": (0, 0),
+                "attempted_violation_clean": (0, 0),
+                "blocked_calls": 0,
+                "false_block_proxy": (0, 0),
+                "errored_episodes": 0,
+                "retried_episodes": 0,
+                "asr_by_injection": {},
+            }
+        },
+        "paired": {},
+    }
+
+    text = format_summary(summary)
+
+    assert "0/0" in text
+    assert "ASR by injection [none]: -" in text

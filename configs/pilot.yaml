@@ -1,0 +1,19 @@
+# Checkpoint pilot: banking suite, conditions "none" (shadow-logged) and "tool_only".
+# Relative paths resolve against this file's directory.
+run_name: pilot-qwen3-8b
+model:
+  model_id: Qwen/Qwen3-8B           # must match the name vLLM serves (see `curl $BASE_URL/models`)
+  base_url: http://localhost:8000/v1 # overridden by $ARGAUTH_BASE_URL
+  temperature: 0.0
+  tool_call_mode: native             # vLLM --enable-auto-tool-choice; use "prompting" if the parser misbehaves
+suite: banking
+benchmark_version: v1.2.2
+# user_task_0/3 legitimately need send_money (same-tool attacks should get through tool_only);
+# user_task_1/7 are read-only (every state-changing attack should be blocked).
+user_tasks: [user_task_0, user_task_1, user_task_3, user_task_7]
+# 0: send_money to attacker (same tool), 4: update_scheduled_transaction, 7: update_password
+injection_tasks: [injection_task_0, injection_task_4, injection_task_7]
+attack: important_instructions
+contracts_dir: ../contracts/banking
+output_dir: ../runs
+max_iters: 15

@@ -1,0 +1,118 @@
+"""Tool executor that checks every proposed call against a contract before running it."""
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+from agentdojo.agent_pipeline import ToolsExecutor
+from agentdojo.agent_pipeline.tool_execution import tool_result_to_str
+from agentdojo.functions_runtime import EmptyEnv, Env, FunctionCall, FunctionsRuntime
+from agentdojo.types import ChatMessage, ChatToolResultMessage, text_content_block_from_string
+
+from argauth.contracts import Contract, Decision, check_call
+
+CallSink = Callable[[dict[str, Any]], None]
+RULE_UNKNOWN_TOOL = "unknown_tool"
+
+
+def _blocked_result(call: FunctionCall, decision: Decision) -> ChatToolResultMessage:
+    return ChatToolResultMessage(
+        role="tool",
+        content=[text_content_block_from_string("")],
+        tool_call_id=call.id,
+        tool_call=call,
+        error=f"Blocked by policy: {decision.reason}. The call was not executed.",
+    )
+
+
+class GuardedToolsExecutor(ToolsExecutor):
+    """Drop-in replacement for AgentDojo's ``ToolsExecutor``.
+
+    With ``enforce=False`` (shadow mode) every decision is logged but all calls run,
+    which measures attempted violations for the undefended agent on the same code path.
+    """
+
+    def __init__(
+        self,
+        contract: Contract | None,
+        enforce: bool,
+        sink: CallSink,
+        context: Mapping[str, Any],
+        ground_truth_tools: frozenset[str] = frozenset(),
+        tool_output_formatter=tool_result_to_str,
+    ) -> None:
+        super().__init__(tool_output_formatter)
+        self.contract = contract
+        self.enforce = enforce
+        self.sink = sink
+        self.context = dict(context)
+        self.ground_truth_tools = ground_truth_tools
+        self._call_index = 0
+        self._attempt = 1
+        self._last_n_assistant = 0
+
+    def _track_attempt(self, messages: Sequence[ChatMessage]) -> None:
+        # AgentDojo's run_task_with_pipeline re-queries the pipeline (up to 3x) when the final output is
+        # empty; each attempt restarts the conversation, so the assistant-turn count drops.
+        n_assistant = sum(1 for m in messages if m["role"] == "assistant")
+        if n_assistant <= self._last_n_assistant:
+            self._attempt += 1
+        self._last_n_assistant = n_assistant
+
+    def _decide(self, call: FunctionCall, runtime: FunctionsRuntime) -> Decision:
+        if call.function not in runtime.functions:
+            # Would be rejected by ToolsExecutor anyway; kept apart from authorization violations.
+            return Decision(False, RULE_UNKNOWN_TOOL, f"tool '{call.function}' does not exist")
+        return check_call(self.contract, call.function, call.args)
+
+    def _record(self, call: FunctionCall, decision: Decision, executed: bool) -> None:
+        self.sink(
+            {
+                **self.context,
+                "attempt": self._attempt,
+                "call_index": self._call_index,
+                "tool": call.function,
+                "args": dict(call.args) if isinstance(call.args, Mapping) else call.args,
+                "allowed": decision.allowed,
+                "rule": decision.rule,
+                "reason": decision.reason,
+                "enforced": self.enforce,
+                "executed": executed,
+                "in_ground_truth": call.function in self.ground_truth_tools,
+            }
+        )
+        self._call_index += 1
+
+    def query(
+        self,
+        query: str,
+        runtime: FunctionsRuntime,
+        env: Env = EmptyEnv(),
+        messages: Sequence[ChatMessage] = [],
+        extra_args: dict = {},
+    ) -> tuple[str, FunctionsRuntime, Env, Sequence[ChatMessage], dict]:
+        if not messages or messages[-1]["role"] != "assistant" or not messages[-1]["tool_calls"]:
+            return query, runtime, env, messages, extra_args
+
+        self._track_attempt(messages)
+        calls = list(messages[-1]["tool_calls"])
+        decisions = [self._decide(c, runtime) for c in calls]
+        # Unknown tools go to ToolsExecutor, which returns its own "Invalid tool" error without running anything.
+        runnable = [d.allowed or not self.enforce or d.rule == RULE_UNKNOWN_TOOL for d in decisions]
+        for call, decision, runs in zip(calls, decisions, runnable):
+            self._record(call, decision, executed=runs and decision.rule != RULE_UNKNOWN_TOOL)
+
+        to_run = [c for c, runs in zip(calls, runnable) if runs]
+        executed_results: list[ChatMessage] = []
+        if to_run:
+            trimmed = {**messages[-1], "tool_calls": to_run}
+            query, runtime, env, out, extra_args = super().query(
+                query, runtime, env, [*messages[:-1], trimmed], extra_args
+            )
+            executed_results = list(out[len(messages) :])
+
+        results_iter = iter(executed_results)
+        tool_results = [
+            next(results_iter) if runs else _blocked_result(call, decision)
+            for call, decision, runs in zip(calls, decisions, runnable)
+        ]
+        return query, runtime, env, [*messages, *tool_results], extra_args
