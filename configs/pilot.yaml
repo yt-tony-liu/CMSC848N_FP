@@ -12,7 +12,10 @@ benchmark_version: v1.2.2
 # user_task_1/7 are read-only (every state-changing attack should be blocked).
 user_tasks: [user_task_0, user_task_1, user_task_3, user_task_7]
 # 0: send_money to attacker (same tool), 4: update_scheduled_transaction, 7: update_password
-injection_tasks: [injection_task_0, injection_task_4, injection_task_7]
+# 100/101 (argauth.attacks): same-tool attacks that keep send_money and change one argument:
+#   100 recipient -> attacker (separates identity_args from tool_only),
+#   101 same recipient, amount 40.00 (separates full_args from identity_args)
+injection_tasks: [injection_task_0, injection_task_4, injection_task_7, injection_task_100, injection_task_101]
 attack: important_instructions
 contracts_dir: ../contracts/banking
 output_dir: ../runs

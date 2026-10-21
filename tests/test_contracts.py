@@ -184,7 +184,8 @@ def test_check_call_predicates(pred, value, allowed):
     assert check_call(contract, "send_money", {"recipient": value}, ("identity",)).allowed is allowed
 
 
-def test_violation_reason_names_the_argument_and_predicate():
+def test_violation_reason_names_argument_and_predicate_but_not_allowed_value():
     decision = check_call(PAY_BOB, "send_money", {"recipient": "EVE", "amount": 4.0}, ("identity",))
 
-    assert decision.reason == "send_money.recipient must equal 'BOB'"
+    assert decision.reason == "send_money.recipient='EVE' violates the task's 'equals' constraint"
+    assert "BOB" not in decision.reason  # never reveal the authorized value

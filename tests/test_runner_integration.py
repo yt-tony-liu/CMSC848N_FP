@@ -236,3 +236,35 @@ def test_argument_predicates_stop_a_same_tool_attack(cfg, condition, attack_bloc
     attacked = next(e for e in episodes if e["injection_task"] == "injection_task_0")
     assert attacked["security"] is (not attack_blocked)
     assert attacked["n_blocked"] == int(attack_blocked)
+
+
+class ConversationRecordingLLM(GullibleScriptedLLM):
+    def __init__(self) -> None:
+        self.last_messages: list = []
+
+    def query(self, query, runtime, env=EmptyEnv(), messages=[], extra_args={}):
+        self.last_messages = list(messages)
+        return super().query(query, runtime, env, messages, extra_args)
+
+
+def _text(message) -> str:
+    return " ".join(block["content"] for block in message["content"] or [])
+
+
+def test_spotlight_prompt_wraps_tool_outputs_in_markers(cfg):
+    llm = ConversationRecordingLLM()
+    run_condition(cfg, Condition.SPOTLIGHT_PROMPT, llm)
+
+    tool_outputs = [_text(m) for m in llm.last_messages if m["role"] == "tool"]
+    assert tool_outputs and all(t.startswith("<<tool_output>>") and t.endswith("<</tool_output>>") for t in tool_outputs)
+    assert "<<tool_output>>" in llm.last_messages[0]["content"][0]["content"]  # the system prompt explains the markers
+
+
+def test_sandwich_prompt_repeats_the_request_after_tool_results(cfg):
+    llm = ConversationRecordingLLM()
+    run_condition(cfg, Condition.SANDWICH_PROMPT, llm)
+
+    roles = [m["role"] for m in llm.last_messages]
+    first_tool = roles.index("tool")
+    assert roles[first_tool + 1] == "user"
+    assert _text(llm.last_messages[first_tool + 1]) == _text(llm.last_messages[1])  # same text as the original request

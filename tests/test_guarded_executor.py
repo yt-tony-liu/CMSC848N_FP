@@ -174,7 +174,8 @@ def test_argument_violation_is_blocked_with_the_predicate_in_the_error():
 
     assert executed == []
     assert records[0]["rule"] == "arg_constraint"
-    assert "send_money.recipient must equal 'BOB'" in out[-1]["error"]
+    assert "send_money.recipient='EVE' violates the task's 'equals' constraint" in out[-1]["error"]
+    assert "BOB" not in out[-1]["error"]
 
 
 def test_invalid_arguments_go_to_agentdojo_and_are_not_counted_as_violations():

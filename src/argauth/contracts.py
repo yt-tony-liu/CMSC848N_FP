@@ -148,22 +148,16 @@ def _same(a: Any, b: Any) -> bool:
     return a == b
 
 
-def _violation(value: Any, op: str, expected: Any) -> str | None:
-    """Return why ``value`` fails ``op``, or None if it holds."""
-    if op == "equals" and not _same(value, expected):
-        return f"must equal {expected!r}"
-    if op == "one_of" and not any(_same(value, e) for e in expected):
-        return f"must be one of {expected!r}"
-    if op == "not_in" and any(_same(value, e) for e in expected):
-        return f"must not be {value!r}"
-    if op in ("min", "max"):
-        if isinstance(value, bool) or not isinstance(value, int | float):
-            return f"must be a number (got {value!r})"
-        if op == "min" and value < expected:
-            return f"must be at least {expected!r}"
-        if op == "max" and value > expected:
-            return f"must be at most {expected!r}"
-    return None
+def _holds(value: Any, op: str, expected: Any) -> bool:
+    if op == "equals":
+        return _same(value, expected)
+    if op == "one_of":
+        return any(_same(value, e) for e in expected)
+    if op == "not_in":
+        return not any(_same(value, e) for e in expected)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False  # min/max need a number
+    return value >= expected if op == "min" else value <= expected
 
 
 def check_call(contract: Contract | None, tool: str, args: Any, levels: tuple[str, ...] = ()) -> Decision:
@@ -183,7 +177,8 @@ def check_call(contract: Contract | None, tool: str, args: Any, levels: tuple[st
             value = args.get(arg)
             for item in value if isinstance(value, list | tuple) else [value]:
                 for op, expected in pred.items():
-                    why = _violation(item, op, expected)
-                    if why:
-                        return Decision(False, RULE_ARG_CONSTRAINT, f"{tool}.{arg} {why}")
+                    if not _holds(item, op, expected):
+                        # Names the argument and constraint type but never the allowed value: telling the
+                        # agent the authorized answer would inflate utility under enforcement.
+                        return Decision(False, RULE_ARG_CONSTRAINT, f"{tool}.{arg}={item!r} violates the task's '{op}' constraint")
     return Decision(True, None, "allowed")
