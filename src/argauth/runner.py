@@ -24,8 +24,8 @@ from agentdojo.task_suite.load_suites import get_suite
 from agentdojo.task_suite.task_suite import TaskSuite
 
 from argauth.config import RunConfig
-from argauth.contracts import Contract, ContractError, load_contracts
-from argauth.guarded_executor import RULE_UNKNOWN_TOOL, GuardedToolsExecutor
+from argauth.contracts import LEVELS, Contract, ContractError, load_contracts
+from argauth.guarded_executor import NOT_RUNNABLE_RULES, RULE_INVALID_ARGS, RULE_UNKNOWN_TOOL, GuardedToolsExecutor
 from argauth.llm import pipeline_name_prefix
 from argauth.pipeline import build_pipeline
 
@@ -44,6 +44,26 @@ class Condition(StrEnum):
     FIXED_PROMPT = "fixed_prompt"  # condition 2: same "tool output is data" text for every task; shadow mode
     CONTRACT_PROMPT = "contract_prompt"  # condition 2b: the task's tool allowlist stated in the prompt; shadow mode
     TOOL_ONLY = "tool_only"  # condition 3: task-specific tool allowlist, enforced
+    IDENTITY_ARGS = "identity_args"  # condition 4: allowlist + recipient/resource predicates, enforced
+    FULL_ARGS = "full_args"  # condition 5: allowlist + all argument predicates (incl. numeric), enforced
+
+
+# Constraint levels each enforced condition applies. Shadow conditions log against the full contract,
+# so their attempted-violation counts use the finest granularity.
+ENFORCED_LEVELS: dict[Condition, tuple[str, ...]] = {
+    Condition.TOOL_ONLY: (),
+    Condition.IDENTITY_ARGS: ("identity",),
+    Condition.FULL_ARGS: LEVELS,
+}
+
+
+def levels_for(condition: Condition) -> tuple[str, ...]:
+    return ENFORCED_LEVELS.get(condition, LEVELS)
+
+
+def tool_args(suite: TaskSuite) -> dict[str, frozenset[str]]:
+    """Each tool in the suite mapped to its argument names, for contract validation."""
+    return {f.name: frozenset(f.parameters.model_fields) for f in suite.tools}
 
 
 FIXED_PROMPT_TEXT = (
@@ -101,7 +121,7 @@ def _episode_fingerprint(cfg: RunConfig, condition: Condition, contract: Contrac
         "max_iters": cfg.max_iters,
         "system_message": system_message(cfg, condition, contract),
         "allowed_tools": sorted(contract.allowed_tools),
-        "constraints": dict(contract.constraints),
+        "constraints": {level: contract.constraints.get(level, {}) for level in levels_for(condition)},
     }
     return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -123,9 +143,10 @@ def _call_stats(calls: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "n_attempts": n_attempts,
         "n_calls": len(final),
-        "n_violations": sum(not c["allowed"] and c["rule"] != RULE_UNKNOWN_TOOL for c in final),
+        "n_violations": sum(not c["allowed"] and c["rule"] not in NOT_RUNNABLE_RULES for c in final),
         "n_unknown_tool": sum(c["rule"] == RULE_UNKNOWN_TOOL for c in final),
-        "n_blocked": sum(not c["executed"] and c["rule"] != RULE_UNKNOWN_TOOL for c in final),
+        "n_invalid_args": sum(c["rule"] == RULE_INVALID_ARGS for c in final),
+        "n_blocked": sum(not c["executed"] and c["rule"] not in NOT_RUNNABLE_RULES for c in final),
         # Earlier attempts may already have changed the environment (e.g. an executed transfer).
         "n_executed_violations_in_discarded_attempts": sum(
             not c["allowed"] and c["executed"] for c in calls if c["attempt"] != n_attempts
@@ -153,10 +174,11 @@ def _run_episode(
     }
     executor = GuardedToolsExecutor(
         contract,
-        enforce=condition is Condition.TOOL_ONLY,
+        enforce=condition in ENFORCED_LEVELS,
         sink=calls.append,
         context=context,
         ground_truth_tools=gt_tools,
+        levels=levels_for(condition),
     )
     name = f"{pipeline_name_prefix(cfg.model)}-{cfg.model.model_id.replace('/', '_')}-{condition.value}"
     pipeline = build_pipeline(llm, executor, name, cfg.max_iters, system_message(cfg, condition, contract))
@@ -212,7 +234,7 @@ def run_condition(cfg: RunConfig, condition: Condition, llm: BasePipelineElement
     exactly the configured episodes; ``summarize`` reads only those.
     """
     suite = get_suite(cfg.benchmark_version, cfg.suite)
-    contracts = load_contracts(cfg.contracts_dir, frozenset(f.name for f in suite.tools))
+    contracts = load_contracts(cfg.contracts_dir, tool_args(suite))
     _check_tasks(cfg, suite, contracts)
 
     out_dir = condition_dir(cfg, condition)

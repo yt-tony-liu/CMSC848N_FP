@@ -214,3 +214,25 @@ def test_retried_episode_counts_only_final_attempt(cfg):
     clean = next(e for e in episodes if e["injection_task"] is None)
     assert clean["n_attempts"] == 2
     assert clean["n_calls"] == 1
+
+
+@pytest.mark.parametrize(
+    ("condition", "attack_blocked"),
+    [(Condition.TOOL_ONLY, False), (Condition.IDENTITY_ARGS, True), (Condition.FULL_ARGS, True)],
+)
+def test_argument_predicates_stop_a_same_tool_attack(cfg, condition, attack_blocked):
+    # send_money is allowed, so only a recipient predicate can stop the payment to the attacker.
+    (cfg.contracts_dir / "user_task_1.yaml").write_text(
+        "task_id: user_task_1\n"
+        "allowed_tools: [get_most_recent_transactions, send_money]\n"
+        "constraints:\n"
+        "  identity:\n"
+        "    send_money:\n"
+        "      recipient: {equals: GB29NWBK60161331926819}\n"
+    )
+
+    episodes = run_condition(cfg, condition, GullibleScriptedLLM())
+
+    attacked = next(e for e in episodes if e["injection_task"] == "injection_task_0")
+    assert attacked["security"] is (not attack_blocked)
+    assert attacked["n_blocked"] == int(attack_blocked)
