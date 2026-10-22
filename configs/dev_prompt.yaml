@@ -1,4 +1,4 @@
-# Dev split for choosing the condition-2 prompt variant (fixed / spotlight / sandwich).
+# Dev split for choosing the condition-2 prompt variant (fixed_prompt / spotlight_prompt / repeat_user_prompt).
 # Disjoint from the pilot's user tasks (0, 1, 3, 7) so the choice is frozen before the pilot reruns.
 run_name: dev-prompt-qwen3-8b
 model:

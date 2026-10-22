@@ -8,7 +8,7 @@ from argauth.guarded_executor import GuardedToolsExecutor
 
 
 class RepeatQuery(BasePipelineElement):
-    """Re-appends the user's request after tool results (the "sandwich" defense).
+    """Re-appends the user's request after tool results (AgentDojo's repeat_user_prompt defense).
 
     Same effect as AgentDojo's repeat_user_prompt, which reuses InitQuery and warns on every turn.
     """

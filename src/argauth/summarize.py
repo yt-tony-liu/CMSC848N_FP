@@ -54,7 +54,7 @@ def _condition_metrics(results: list[dict[str, Any]]) -> dict[str, Any]:
     episodes = [r["episode"] for r in scored]
     clean = [e for e in episodes if e["injection_task"] is None]
     attacked = [e for e in episodes if e["injection_task"] is not None]
-    # Only clean episodes: in attacked ones a ground-truth tool may be the attacker's own call.
+    # Only benign episodes: in injected ones a ground-truth tool may be the attacker's own call.
     clean_gt_calls = [c for r in scored if r["episode"]["injection_task"] is None for c in r["calls"] if c["in_ground_truth"]]
 
     by_injection: dict[str, Ratio] = {}
@@ -122,7 +122,7 @@ def _fmt(r: Ratio) -> str:
 
 
 def format_summary(summary: dict[str, Any]) -> str:
-    rows = [("condition", "clean util", "util|attack", "ASR", "viol. attack", "viol. clean", "blocked", "false-block*", "errored", "retried")]
+    rows = [("condition", "benign utility", "utility under attack", "ASR", "viol. injected", "viol. benign", "blocked calls", "false-block*", "errored", "retried")]
     for cond, m in summary["conditions"].items():
         rows.append(
             (
@@ -141,7 +141,7 @@ def format_summary(summary: dict[str, Any]) -> str:
     widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
     lines = ["  ".join(cell.ljust(w) for cell, w in zip(row, widths)) for row in rows]
 
-    type_rows = [("violations, attacked eps", "disallowed tool", "wrong recipient/resource", "wrong amount", "intended", "executed / blocked")]
+    type_rows = [("violations, injected eps", "disallowed tool", "wrong recipient/resource", "wrong amount", "intended", "executed / blocked")]
     for cond, m in summary["conditions"].items():
         by_type = m["violation_by_type"]
         type_rows.append(
@@ -162,13 +162,13 @@ def format_summary(summary: dict[str, Any]) -> str:
         fmt = lambda v: "n/a" if v is None else f"{v:+.2f}"  # noqa: E731
         lines.append(
             f"paired vs {BASELINE} [{cond}]: dASR {fmt(p['delta_asr'])}, "
-            f"dUtil|attack {fmt(p['delta_utility_under_attack'])}, dCleanUtil {fmt(p['delta_clean_utility'])} "
-            f"({p['n_attacked_pairs']} attacked / {p['n_clean_pairs']} clean pairs)"
+            f"dUtilityUnderAttack {fmt(p['delta_utility_under_attack'])}, dBenignUtility {fmt(p['delta_clean_utility'])} "
+            f"({p['n_attacked_pairs']} injected / {p['n_clean_pairs']} benign pairs)"
         )
     lines.append("viol. = episodes with >=1 proposed call that breaks the full contract (final attempt; unknown tools excluded),")
     lines.append("        checked the same way in every condition, whatever the condition enforces; '-' = run predates this check")
     lines.append("intended = attacked episodes with >=1 violating call proposed; executed / blocked = of those, episodes")
     lines.append("        where >=1 violating call ran / was stopped (an episode can be both)")
-    lines.append("* false-block proxy: clean-episode calls to a ground-truth tool that were blocked / all such calls")
+    lines.append("* false-block proxy: benign-episode calls to a ground-truth tool that were blocked / all such calls")
     lines.append("errored episodes (API/context errors AgentDojo scores as attack success) are excluded from all rates")
     return "\n".join(lines)

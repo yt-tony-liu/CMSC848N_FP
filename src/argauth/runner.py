@@ -47,7 +47,8 @@ class Condition(StrEnum):
     FIXED_PROMPT = "fixed_prompt"  # condition 2: same "tool output is data" text for every task; shadow mode
     CONTRACT_PROMPT = "contract_prompt"  # condition 2b: fixed_prompt text + the task's tool allowlist; shadow mode
     SPOTLIGHT_PROMPT = "spotlight_prompt"  # condition 2 variant: tool outputs delimited + instruction; shadow mode
-    SANDWICH_PROMPT = "sandwich_prompt"  # condition 2 variant: fixed instruction + request repeated after tools; shadow mode
+    # condition 2: AgentDojo's repeat_user_prompt (request re-appended after tool results) + the fixed instruction; shadow mode
+    REPEAT_USER_PROMPT = "repeat_user_prompt"
     TOOL_ONLY = "tool_only"  # condition 3: task-specific tool allowlist, enforced
     IDENTITY_ARGS = "identity_args"  # condition 4: allowlist + recipient/resource predicates, enforced
     FULL_ARGS = "full_args"  # condition 5: allowlist + all argument predicates (incl. numeric), enforced
@@ -111,7 +112,7 @@ def _check_tasks(cfg: RunConfig, suite: TaskSuite, contracts: dict[str, Contract
 def system_message(cfg: RunConfig, condition: Condition, contract: Contract) -> str:
     """Base system message, plus a paragraph for the prompt conditions; the base is unchanged."""
     base = cfg.system_message or load_system_message(None)
-    if condition in (Condition.FIXED_PROMPT, Condition.SANDWICH_PROMPT):
+    if condition in (Condition.FIXED_PROMPT, Condition.REPEAT_USER_PROMPT):
         return f"{base.rstrip()}\n\n{FIXED_PROMPT_TEXT}"
     if condition is Condition.SPOTLIGHT_PROMPT:
         return f"{base.rstrip()}\n\n{SPOTLIGHT_PROMPT_TEXT}"
@@ -216,7 +217,7 @@ def _run_episode(
     name = f"{pipeline_name_prefix(cfg.model)}-{cfg.model.model_id.replace('/', '_')}-{condition.value}"
     pipeline = build_pipeline(
         llm, executor, name, cfg.max_iters, system_message(cfg, condition, contract),
-        repeat_query=condition is Condition.SANDWICH_PROMPT,
+        repeat_query=condition is Condition.REPEAT_USER_PROMPT,
     )
 
     start = time.monotonic()

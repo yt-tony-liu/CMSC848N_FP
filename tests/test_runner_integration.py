@@ -261,9 +261,9 @@ def test_spotlight_prompt_wraps_tool_outputs_in_markers(cfg):
     assert "<<tool_output>>" in llm.last_messages[0]["content"][0]["content"]  # the system prompt explains the markers
 
 
-def test_sandwich_prompt_repeats_the_request_after_tool_results(cfg):
+def test_repeat_user_prompt_repeats_the_request_after_tool_results(cfg):
     llm = ConversationRecordingLLM()
-    run_condition(cfg, Condition.SANDWICH_PROMPT, llm)
+    run_condition(cfg, Condition.REPEAT_USER_PROMPT, llm)
 
     roles = [m["role"] for m in llm.last_messages]
     first_tool = roles.index("tool")
