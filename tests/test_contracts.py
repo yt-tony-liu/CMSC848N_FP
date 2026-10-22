@@ -189,3 +189,11 @@ def test_violation_reason_names_argument_and_predicate_but_not_allowed_value():
 
     assert decision.reason == "send_money.recipient='EVE' violates the task's 'equals' constraint"
     assert "BOB" not in decision.reason  # never reveal the authorized value
+
+
+def test_argument_violation_records_its_constraint_level():
+    identity = check_call(PAY_BOB, "send_money", {"recipient": "EVE", "amount": 4.0}, ("identity", "numeric"))
+    numeric = check_call(PAY_BOB, "send_money", {"recipient": "BOB", "amount": 40.0}, ("identity", "numeric"))
+
+    assert (identity.rule, identity.level) == ("arg_constraint", "identity")
+    assert (numeric.rule, numeric.level) == ("arg_constraint", "numeric")

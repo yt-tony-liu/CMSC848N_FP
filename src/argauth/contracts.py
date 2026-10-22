@@ -53,6 +53,7 @@ class Decision:
     allowed: bool
     rule: str | None
     reason: str
+    level: str | None = None  # constraint level of an arg_constraint violation ("identity" / "numeric")
 
 
 def _parse_predicate(where: str, pred: Any) -> dict[str, Any]:
@@ -180,5 +181,7 @@ def check_call(contract: Contract | None, tool: str, args: Any, levels: tuple[st
                     if not _holds(item, op, expected):
                         # Names the argument and constraint type but never the allowed value: telling the
                         # agent the authorized answer would inflate utility under enforcement.
-                        return Decision(False, RULE_ARG_CONSTRAINT, f"{tool}.{arg}={item!r} violates the task's '{op}' constraint")
+                        return Decision(
+                            False, RULE_ARG_CONSTRAINT, f"{tool}.{arg}={item!r} violates the task's '{op}' constraint", level
+                        )
     return Decision(True, None, "allowed")

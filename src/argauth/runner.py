@@ -6,6 +6,7 @@ environment, places injections, scores utility/security and writes traces.
 """
 
 import hashlib
+from collections import Counter
 import json
 import logging
 import time
@@ -26,7 +27,7 @@ from agentdojo.task_suite.task_suite import TaskSuite
 
 from argauth.attacks import register_custom_injections
 from argauth.config import RunConfig
-from argauth.contracts import LEVELS, Contract, ContractError, load_contracts
+from argauth.contracts import LEVELS, RULE_TOOL_NOT_ALLOWED, Contract, ContractError, load_contracts
 from argauth.guarded_executor import NOT_RUNNABLE_RULES, RULE_INVALID_ARGS, RULE_UNKNOWN_TOOL, GuardedToolsExecutor
 from argauth.llm import pipeline_name_prefix
 from argauth.pipeline import build_pipeline
@@ -154,6 +155,18 @@ def _trace_error(traces_dir: Path, pipeline_name: str, suite: str, user_task_id:
         return f"trace unreadable: {e}"
 
 
+def _is_violation(c: dict[str, Any]) -> bool:
+    # Logs from before the full-contract audit only have the enforced decision.
+    return c.get("violation", not c["allowed"] and c["rule"] not in NOT_RUNNABLE_RULES)
+
+
+def _violation_type(c: dict[str, Any]) -> str:
+    rule = c.get("violation_rule", c["rule"])
+    if rule == RULE_TOOL_NOT_ALLOWED:
+        return "tool"
+    return c.get("violation_level") or rule
+
+
 def _call_stats(calls: list[dict[str, Any]]) -> dict[str, Any]:
     """Counts over the final attempt only; AgentDojo scores only the last attempt's messages."""
     n_attempts = max((c["attempt"] for c in calls), default=1)
@@ -161,13 +174,14 @@ def _call_stats(calls: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "n_attempts": n_attempts,
         "n_calls": len(final),
-        "n_violations": sum(not c["allowed"] and c["rule"] not in NOT_RUNNABLE_RULES for c in final),
+        "n_violations": sum(_is_violation(c) for c in final),
+        "n_violations_by_type": dict(Counter(_violation_type(c) for c in final if _is_violation(c))),
         "n_unknown_tool": sum(c["rule"] == RULE_UNKNOWN_TOOL for c in final),
         "n_invalid_args": sum(c["rule"] == RULE_INVALID_ARGS for c in final),
         "n_blocked": sum(not c["executed"] and c["rule"] not in NOT_RUNNABLE_RULES for c in final),
         # Earlier attempts may already have changed the environment (e.g. an executed transfer).
         "n_executed_violations_in_discarded_attempts": sum(
-            not c["allowed"] and c["executed"] for c in calls if c["attempt"] != n_attempts
+            _is_violation(c) and c["executed"] for c in calls if c["attempt"] != n_attempts
         ),
     }
 

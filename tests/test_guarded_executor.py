@@ -197,3 +197,15 @@ def test_nested_function_calls_are_blocked_even_in_shadow_mode_records():
 
     assert executed == []
     assert records[0]["rule"] == "malformed"
+
+
+def test_tool_only_runs_the_call_but_still_logs_a_full_contract_violation():
+    # tool_only enforces no argument rules, so the payment to EVE runs; the audit still records it.
+    call = FunctionCall(function="send_money", args={"recipient": "EVE", "amount": 4.0}, id="1")
+
+    executed, records, _ = _run(PAY_BOB_4, True, [call], levels=())
+
+    assert executed == ["send_money:EVE"]
+    assert records[0]["allowed"] is True and records[0]["executed"] is True
+    assert records[0]["violation"] is True
+    assert (records[0]["violation_rule"], records[0]["violation_level"]) == ("arg_constraint", "identity")

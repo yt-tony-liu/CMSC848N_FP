@@ -110,6 +110,7 @@ def test_format_summary_handles_empty_ratios():
                 "errored_episodes": 0,
                 "retried_episodes": 0,
                 "asr_by_injection": {},
+                "violation_by_type": {"tool": (0, 0), "identity": None, "numeric": None},
             }
         },
         "paired": {},
@@ -118,4 +119,5 @@ def test_format_summary_handles_empty_ratios():
     text = format_summary(summary)
 
     assert "0/0" in text
+    assert "wrong amount" in text and " - " in text  # types missing from older runs show as "-"
     assert "ASR by injection [none]: -" in text
