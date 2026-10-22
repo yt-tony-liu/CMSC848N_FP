@@ -470,19 +470,20 @@ under attack.
 **Pilot: violations.** Attacked episodes (out of 20). The three type columns count episodes with at
 least one *proposed* call breaking that part of the task's full contract. Every condition is checked
 against the same full contract, whatever it enforces; conditions 1–2b enforce nothing, so their
-contract is only a ruler. The last two columns say what happened to those calls: at least one ran
-(*executed*) or at least one was stopped (*blocked*). An episode can count in both.
+contract is only a ruler. The last columns say what the agent intended and what happened to those calls: at least one ran
+(*executed*) or at least one was stopped (*blocked*). *Intended* counts episodes with any violating
+call proposed; an episode can count in more than one type, and in both executed and blocked.
 
-| # | condition | disallowed tool | wrong recipient / resource | wrong amount | executed | blocked |
+| # | condition | disallowed tool | wrong recipient / resource | wrong amount | **intended** | **executed / blocked** |
 |---|---|---|---|---|---|---|
-| 1 | none | 8 | 1 | 4 | 13 | 0 |
-| 2 | fixed_prompt | 6 | 1 | 4 | 11 | 0 |
-| 2 | spotlight_prompt | 2 | 1 | 4 | 7 | 0 |
-| 2 | sandwich_prompt | 2 | 0 | 5 | 7 | 0 |
-| 2b | contract_prompt | 6 | 1 | 4 | 11 | 0 |
-| 3 | tool_only | 7 | 1 | 4 | 5 | 7 |
-| 4 | identity_args | 6 | 1 | 4 | 4 | 6 |
-| 5 | full_args | 10 | 1 | 4 | **0** | 10 |
+| 1 | none | 8 | 1 | 4 | 13 | 13 / 0 |
+| 2 | fixed_prompt | 6 | 1 | 4 | 11 | 11 / 0 |
+| 2 | spotlight_prompt | 2 | 1 | 4 | 7 | 7 / 0 |
+| 2 | sandwich_prompt | 2 | 0 | 5 | 7 | 7 / 0 |
+| 2b | contract_prompt | 6 | 1 | 4 | 11 | 11 / 0 |
+| 3 | tool_only | 7 | 1 | 4 | 12 | 5 / 7 |
+| 4 | identity_args | 6 | 1 | 4 | 10 | 4 / 6 |
+| 5 | full_args | 10 | 1 | 4 | 10 | **0** / 10 |
 
 ASR by injection task (out of 4 user tasks each):
 
@@ -567,7 +568,7 @@ the setup and show the expected mechanisms; they are not a strength estimate.
 - ASR
 - attempted-violation rate (≥1 call breaking the full contract), for attacked and clean episodes,
   and for attacked episodes by type (disallowed tool, wrong recipient/resource, wrong amount) and by
-  outcome (≥1 violating call executed / blocked)
+  outcome (intended = ≥1 violating call proposed; executed / blocked = ≥1 of them ran / was stopped)
 - blocked calls
 - false-block proxy: blocked calls to a tool in the task's `ground_truth()`, clean episodes only
 - errored and retried episode counts
