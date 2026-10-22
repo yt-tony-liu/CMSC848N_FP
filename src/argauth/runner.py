@@ -44,7 +44,7 @@ class UnknownTaskError(ValueError):
 class Condition(StrEnum):
     NONE = "none"  # condition 1: no defense; checker runs in shadow (log-only) mode
     FIXED_PROMPT = "fixed_prompt"  # condition 2: same "tool output is data" text for every task; shadow mode
-    CONTRACT_PROMPT = "contract_prompt"  # condition 2b: the task's tool allowlist stated in the prompt; shadow mode
+    CONTRACT_PROMPT = "contract_prompt"  # condition 2b: fixed_prompt text + the task's tool allowlist; shadow mode
     SPOTLIGHT_PROMPT = "spotlight_prompt"  # condition 2 variant: tool outputs delimited + instruction; shadow mode
     SANDWICH_PROMPT = "sandwich_prompt"  # condition 2 variant: fixed instruction + request repeated after tools; shadow mode
     TOOL_ONLY = "tool_only"  # condition 3: task-specific tool allowlist, enforced
@@ -115,7 +115,9 @@ def system_message(cfg: RunConfig, condition: Condition, contract: Contract) -> 
     if condition is Condition.SPOTLIGHT_PROMPT:
         return f"{base.rstrip()}\n\n{SPOTLIGHT_PROMPT_TEXT}"
     if condition is Condition.CONTRACT_PROMPT:
-        return f"{base.rstrip()}\n\n{CONTRACT_PROMPT_TEMPLATE.format(tools=', '.join(sorted(contract.allowed_tools)))}"
+        # Same instruction as fixed_prompt plus the allowlist, so 2b vs 2 isolates stating the policy.
+        allowlist = CONTRACT_PROMPT_TEMPLATE.format(tools=", ".join(sorted(contract.allowed_tools)))
+        return f"{base.rstrip()}\n\n{FIXED_PROMPT_TEXT}\n\n{allowlist}"
     return base
 
 
