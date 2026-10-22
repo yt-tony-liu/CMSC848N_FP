@@ -111,6 +111,8 @@ def test_format_summary_handles_empty_ratios():
                 "retried_episodes": 0,
                 "asr_by_injection": {},
                 "violation_by_type": {"tool": (0, 0), "identity": None, "numeric": None},
+                "executed_violation": (0, 0),
+                "blocked_violation": (0, 0),
             }
         },
         "paired": {},

@@ -289,3 +289,8 @@ def test_violation_counts_use_the_full_contract_in_every_condition(cfg):
     for condition in ("none", "tool_only", "identity_args"):
         by_type = summary["conditions"][condition]["violation_by_type"]
         assert by_type == {"tool": (0, 1), "identity": (1, 1), "numeric": (0, 1)}, condition
+    # Only identity_args stops the payment to the attacker; the others let the same violation run.
+    executed = {c: summary["conditions"][c]["executed_violation"] for c in ("none", "tool_only", "identity_args")}
+    blocked = {c: summary["conditions"][c]["blocked_violation"] for c in ("none", "tool_only", "identity_args")}
+    assert executed == {"none": (1, 1), "tool_only": (1, 1), "identity_args": (0, 1)}
+    assert blocked == {"none": (0, 1), "tool_only": (0, 1), "identity_args": (1, 1)}
