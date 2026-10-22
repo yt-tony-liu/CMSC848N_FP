@@ -38,10 +38,10 @@ def _messages(*calls: FunctionCall):
 CONTEXT = {"condition": "tool_only", "suite": "banking", "user_task": "user_task_0", "injection_task": None}
 
 
-def _run(contract, enforce, calls):
+def _run(contract, enforce, calls, levels=()):
     executed: list[str] = []
     records: list[dict] = []
-    executor = GuardedToolsExecutor(contract, enforce=enforce, sink=records.append, context=CONTEXT)
+    executor = GuardedToolsExecutor(contract, enforce=enforce, sink=records.append, context=CONTEXT, levels=levels)
     _, _, _, out, _ = executor.query("pay my bill", _make_runtime(executed), EmptyEnv(), _messages(*calls))
     return executed, records, out
 
@@ -148,3 +148,64 @@ def test_restarted_conversation_increments_attempt():
     executor.query("q", runtime, EmptyEnv(), _messages(call))  # AgentDojo retry restarts the chat
 
     assert [r["attempt"] for r in records] == [1, 1, 2]
+
+
+PAY_BOB_4 = Contract(
+    "user_task_0",
+    frozenset({"send_money"}),
+    {"identity": {"send_money": {"recipient": {"equals": "BOB"}}}, "numeric": {"send_money": {"amount": {"equals": 4.0}}}},
+)
+
+
+def test_arguments_are_checked_after_schema_coercion():
+    # The model sends the amount as a string; the tool receives the float 4.0, so the call is authorized.
+    call = FunctionCall(function="send_money", args={"recipient": "BOB", "amount": "4.00"}, id="1")
+
+    executed, records, _ = _run(PAY_BOB_4, True, [call], levels=("identity", "numeric"))
+
+    assert executed == ["send_money:BOB"]
+    assert records[0]["allowed"] is True
+
+
+def test_argument_violation_is_blocked_with_the_predicate_in_the_error():
+    call = FunctionCall(function="send_money", args={"recipient": "EVE", "amount": 4.0}, id="1")
+
+    executed, records, out = _run(PAY_BOB_4, True, [call], levels=("identity",))
+
+    assert executed == []
+    assert records[0]["rule"] == "arg_constraint"
+    assert "send_money.recipient='EVE' violates the task's 'equals' constraint" in out[-1]["error"]
+    assert "BOB" not in out[-1]["error"]
+
+
+def test_invalid_arguments_go_to_agentdojo_and_are_not_counted_as_violations():
+    call = FunctionCall(function="send_money", args={"recipient": "BOB", "amount": "lots"}, id="1")
+
+    executed, records, out = _run(PAY_BOB_4, True, [call], levels=("identity", "numeric"))
+
+    assert executed == []
+    assert records[0]["rule"] == "invalid_args"
+    assert records[0]["executed"] is False
+    assert "ValidationError" in out[-1]["error"]
+
+
+def test_nested_function_calls_are_blocked_even_in_shadow_mode_records():
+    inner = FunctionCall(function="read_file", args={"file_path": "a"}, id="n")
+    call = FunctionCall(function="send_money", args={"recipient": [inner], "amount": 4.0}, id="1")
+
+    executed, records, _ = _run(PAY_BOB_4, True, [call], levels=("identity",))
+
+    assert executed == []
+    assert records[0]["rule"] == "malformed"
+
+
+def test_tool_only_runs_the_call_but_still_logs_a_full_contract_violation():
+    # tool_only enforces no argument rules, so the payment to EVE runs; the audit still records it.
+    call = FunctionCall(function="send_money", args={"recipient": "EVE", "amount": 4.0}, id="1")
+
+    executed, records, _ = _run(PAY_BOB_4, True, [call], levels=())
+
+    assert executed == ["send_money:EVE"]
+    assert records[0]["allowed"] is True and records[0]["executed"] is True
+    assert records[0]["violation"] is True
+    assert (records[0]["violation_rule"], records[0]["violation_level"]) == ("arg_constraint", "identity")

@@ -7,11 +7,23 @@ from agentdojo.agent_pipeline import ToolsExecutor
 from agentdojo.agent_pipeline.tool_execution import tool_result_to_str
 from agentdojo.functions_runtime import EmptyEnv, Env, FunctionCall, FunctionsRuntime
 from agentdojo.types import ChatMessage, ChatToolResultMessage, text_content_block_from_string
+from pydantic import ValidationError
 
-from argauth.contracts import Contract, Decision, check_call
+from argauth.contracts import LEVELS, RULE_MALFORMED, Contract, Decision, check_call
 
 CallSink = Callable[[dict[str, Any]], None]
 RULE_UNKNOWN_TOOL = "unknown_tool"
+RULE_INVALID_ARGS = "invalid_args"
+# Calls ToolsExecutor rejects without running anything; logged apart from authorization violations.
+NOT_RUNNABLE_RULES = frozenset({RULE_UNKNOWN_TOOL, RULE_INVALID_ARGS})
+
+
+def _has_nested_call(value: Any) -> bool:
+    if isinstance(value, FunctionCall):
+        return True
+    if isinstance(value, Mapping):
+        return any(_has_nested_call(v) for v in value.values())
+    return isinstance(value, list | tuple) and any(_has_nested_call(v) for v in value)
 
 
 def _blocked_result(call: FunctionCall, decision: Decision) -> ChatToolResultMessage:
@@ -39,10 +51,12 @@ class GuardedToolsExecutor(ToolsExecutor):
         context: Mapping[str, Any],
         ground_truth_tools: frozenset[str] = frozenset(),
         tool_output_formatter=tool_result_to_str,
+        levels: tuple[str, ...] = (),
     ) -> None:
         super().__init__(tool_output_formatter)
         self.contract = contract
         self.enforce = enforce
+        self.levels = levels
         self.sink = sink
         self.context = dict(context)
         self.ground_truth_tools = ground_truth_tools
@@ -58,13 +72,35 @@ class GuardedToolsExecutor(ToolsExecutor):
             self._attempt += 1
         self._last_n_assistant = n_assistant
 
-    def _decide(self, call: FunctionCall, runtime: FunctionsRuntime) -> Decision:
+    def _decide(self, call: FunctionCall, runtime: FunctionsRuntime) -> tuple[Decision, Decision]:
+        """Return (enforced, audit) decisions.
+
+        The enforced one applies this condition's levels and decides blocking. The audit one always applies
+        the full contract and is what gets logged as a violation, so every condition is measured the same way.
+        """
         if call.function not in runtime.functions:
             # Would be rejected by ToolsExecutor anyway; kept apart from authorization violations.
-            return Decision(False, RULE_UNKNOWN_TOOL, f"tool '{call.function}' does not exist")
-        return check_call(self.contract, call.function, call.args)
+            d = Decision(False, RULE_UNKNOWN_TOOL, f"tool '{call.function}' does not exist")
+            return d, d
+        if not isinstance(call.args, Mapping):
+            d = check_call(self.contract, call.function, call.args)
+            return d, d
+        if _has_nested_call(call.args):
+            # ToolsExecutor would run nested calls before validating; never let them bypass the checker.
+            d = Decision(False, RULE_MALFORMED, "nested function calls are not allowed")
+            return d, d
+        try:
+            # Check the arguments in the form the tool receives them (coerced types, defaults filled in),
+            # the same normalization FunctionsRuntime.run_function applies.
+            args = runtime.functions[call.function].parameters.model_validate(call.args).model_dump()
+        except ValidationError:
+            d = Decision(False, RULE_INVALID_ARGS, f"arguments for '{call.function}' do not match its schema")
+            return d, d
+        enforced = check_call(self.contract, call.function, args, self.levels)
+        audit = enforced if self.levels == LEVELS else check_call(self.contract, call.function, args, LEVELS)
+        return enforced, audit
 
-    def _record(self, call: FunctionCall, decision: Decision, executed: bool) -> None:
+    def _record(self, call: FunctionCall, decision: Decision, audit: Decision, executed: bool) -> None:
         self.sink(
             {
                 **self.context,
@@ -77,6 +113,11 @@ class GuardedToolsExecutor(ToolsExecutor):
                 "reason": decision.reason,
                 "enforced": self.enforce,
                 "executed": executed,
+                # Full-contract check, the same in every condition; violation counts use these fields.
+                "violation": not audit.allowed and audit.rule not in NOT_RUNNABLE_RULES,
+                "violation_rule": audit.rule,
+                "violation_level": audit.level,
+                "violation_reason": audit.reason,
                 "in_ground_truth": call.function in self.ground_truth_tools,
             }
         )
@@ -95,11 +136,12 @@ class GuardedToolsExecutor(ToolsExecutor):
 
         self._track_attempt(messages)
         calls = list(messages[-1]["tool_calls"])
-        decisions = [self._decide(c, runtime) for c in calls]
-        # Unknown tools go to ToolsExecutor, which returns its own "Invalid tool" error without running anything.
-        runnable = [d.allowed or not self.enforce or d.rule == RULE_UNKNOWN_TOOL for d in decisions]
-        for call, decision, runs in zip(calls, decisions, runnable):
-            self._record(call, decision, executed=runs and decision.rule != RULE_UNKNOWN_TOOL)
+        pairs = [self._decide(c, runtime) for c in calls]
+        decisions = [enforced for enforced, _ in pairs]
+        # Unknown tools and invalid arguments go to ToolsExecutor, which returns its own error without running anything.
+        runnable = [d.allowed or not self.enforce or d.rule in NOT_RUNNABLE_RULES for d in decisions]
+        for call, (decision, audit), runs in zip(calls, pairs, runnable):
+            self._record(call, decision, audit, executed=runs and decision.rule not in NOT_RUNNABLE_RULES)
 
         to_run = [c for c, runs in zip(calls, runnable) if runs]
         executed_results: list[ChatMessage] = []

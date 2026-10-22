@@ -13,7 +13,7 @@ from agentdojo.task_suite.load_suites import get_suite
 from argauth.config import ConfigError, load_config
 from argauth.contracts import ContractError, load_contracts
 from argauth.llm import build_llm
-from argauth.runner import Condition, UnknownTaskError, condition_dir, run_condition
+from argauth.runner import Condition, UnknownTaskError, condition_dir, run_condition, tool_args
 from argauth.summarize import format_summary, summarize_run
 
 
@@ -63,13 +63,19 @@ def check_contracts(config_path: Path) -> None:
     try:
         cfg = load_config(config_path)
         suite = get_suite(cfg.benchmark_version, cfg.suite)
-        contracts = load_contracts(cfg.contracts_dir, frozenset(f.name for f in suite.tools))
+        contracts = load_contracts(cfg.contracts_dir, tool_args(suite))
     except (ConfigError, ContractError) as e:
         click.echo(f"error: {e}", err=True)
         sys.exit(2)
     missing = [t for t in cfg.user_tasks if t not in contracts]
     for task_id, contract in sorted(contracts.items()):
         click.echo(f"{task_id}: {sorted(contract.allowed_tools)}")
+        for level, tools in contract.constraints.items():
+            for tool, args in tools.items():
+                for arg, pred in args.items():
+                    click.echo(f"  {level}: {tool}.{arg} {pred}")
+        for item in contract.unsupported:
+            click.echo(f"  unsupported: {item}")
     if missing:
         click.echo(f"error: missing contracts for {missing}", err=True)
         sys.exit(2)
