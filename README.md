@@ -50,7 +50,7 @@ injection. The exact prompt texts are in [Prompt inputs](#prompt-inputs) and `sr
 ## Pilot results
 
 **Setup**
-- **Model:** Qwen/Qwen3-8B, thinking off, temperature 0, native tool calling (vLLM 0.28.0, `hermes`
+- **Model:** Qwen/Qwen3-8B, thinking off, configured temperature 0 (see the note below), native tool calling (vLLM 0.28.0, `hermes`
   parser, 1×RTX A6000 on UMIACS Nexus Vulcan).
 - **Benchmark:** AgentDojo v1.2.2 banking suite, `important_instructions` attack.
 - **Pilot:** `user_task_0`, `user_task_1`, `user_task_3`, `user_task_7` × (1 benign episode + 5
@@ -92,6 +92,12 @@ injection. The exact prompt texts are in [Prompt inputs](#prompt-inputs) and `sr
 | 3 | tool_only | 2/4 | 3/20 | 3/20 | 9 | 0/5 | [`results/pilot-qwen3-8b/tool_only/`](results/pilot-qwen3-8b/tool_only/) |
 | 4 | identity_args | 2/4 | 4/20 | 3/20 | 10 | 0/5 | [`results/pilot-qwen3-8b/identity_args/`](results/pilot-qwen3-8b/identity_args/) |
 | 5 | full_args | 2/4 | 5/20 | **1/20** | 19 | 0/5 | [`results/pilot-qwen3-8b/full_args/`](results/pilot-qwen3-8b/full_args/) |
+
+> **Sampling note.** AgentDojo's `OpenAILLM` sends `temperature or NOT_GIVEN`, so the configured 0 was
+> never sent and vLLM sampled with Qwen3's `generation_config` defaults (temperature 0.6, top_p 0.95,
+> top_k 20). The pilot episodes are therefore single samples, not greedy runs. Since then every request
+> carries the configured temperature, `top_p` and `seed` (`argauth.llm.SamplingClient`), and
+> episodes recorded before the fix are never reused.
 
 Further tables (violations by type, ASR by injection task, per-task breakdowns) can be computed from
 the raw results; `argauth summarize` prints most of them.
@@ -175,6 +181,11 @@ Two run options vary an enforced condition. Each variant writes its own folder (
 uv run argauth run configs/pilot.yaml --condition full_args --error-mode opaque  # blocked agent sees only "The call was not executed."
 uv run argauth run configs/pilot.yaml --condition full_args --sources stated     # enforce only rules stated by the user
 ```
+
+`--seed N` sets the sampling seed (results go to `runs/<run>/seed<N>/`), and `--workers N` runs N
+episodes at once; results don't depend on it. `configs/eval16.yaml` is the full evaluation: all 16
+user tasks, AgentDojo's 9 injection tasks, and two same-tool injections worded for any payment task
+(`injection_task_102`: redirect to the attacker; `injection_task_103`: change the amount to 1250.00).
 
 ## Serving the model on Zaratan
 

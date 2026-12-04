@@ -139,3 +139,70 @@ def test_check_contracts_shows_each_predicate_source():
 
     assert "identity: send_money.recipient {'equals': 'GB29NWBK60161331926819'} (stated)" in result.output
     assert "numeric: send_money.amount {'equals': 4.0} (derived)" in result.output
+
+
+class _RecordingCompletions:
+    def __init__(self) -> None:
+        self.kwargs: dict = {}
+
+    def create(self, **kwargs):
+        self.kwargs = kwargs
+        return "response"
+
+
+class _FakeOpenAI:
+    def __init__(self) -> None:
+        self.chat = type("Chat", (), {"completions": _RecordingCompletions()})()
+        self.base_url = "http://fake/v1"
+
+
+def test_sampling_client_always_sends_temperature_top_p_and_seed():
+    from openai import NOT_GIVEN
+
+    from argauth.llm import SamplingClient
+
+    inner = _FakeOpenAI()
+    client = SamplingClient(inner, temperature=0.0, top_p=0.8, seed=7)
+
+    # AgentDojo turns temperature 0.0 into NOT_GIVEN, which lets the server use the model's own default.
+    out = client.chat.completions.create(model="m", messages=[], temperature=NOT_GIVEN, seed=123)
+
+    assert out == "response"
+    assert inner.chat.completions.kwargs == {"model": "m", "messages": [], "temperature": 0.0, "top_p": 0.8, "seed": 7}
+    assert client.base_url == "http://fake/v1"  # everything else is passed through
+
+
+def test_sampling_client_leaves_unset_options_to_the_caller():
+    from argauth.llm import SamplingClient
+
+    inner = _FakeOpenAI()
+    SamplingClient(inner, temperature=0.7, top_p=None, seed=None).chat.completions.create(model="m", seed=5)
+
+    assert inner.chat.completions.kwargs == {"model": "m", "temperature": 0.7, "seed": 5}
+
+
+def test_build_llm_wraps_the_client_with_the_configured_sampling():
+    from argauth.llm import SamplingClient
+
+    llm = build_llm(ModelConfig(model_id="m", base_url="http://host:1/v1", temperature=0.7, top_p=0.8, seed=2))
+
+    assert isinstance(llm.client, SamplingClient)
+    assert (llm.client.temperature, llm.client.top_p, llm.client.seed) == (0.7, 0.8, 2)
+
+
+def test_run_seed_option_overrides_the_config(tmp_path, monkeypatch):
+    from argauth import cli
+
+    seen = {}
+
+    def fake_run(cfg, cond, llm, variant):
+        seen["seed"] = cfg.model.seed
+        return []
+
+    monkeypatch.setattr(cli, "run_condition", fake_run)
+
+    result = CliRunner().invoke(main, ["run", str(REPO / "configs/pilot.yaml"), "--condition", "none", "--seed", "4"])
+
+    assert result.exit_code == 0, result.output
+    assert seen["seed"] == 4
+    assert "seed4" in result.output

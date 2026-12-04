@@ -364,3 +364,39 @@ def test_summary_reports_secure_and_strict_utility(cfg):
     assert m["strict_utility_under_attack"] == (0, 1)
     assert m["strict_clean_utility"] == (1, 1)
     assert m["blocked_by_origin"] == {"attack": 0, "task": 0, "other": 0}
+
+
+class SlowScriptedLLM(GullibleScriptedLLM):
+    """Same answers, but slow enough that concurrent episodes overlap."""
+
+    def query(self, *args, **kwargs):
+        import time
+
+        time.sleep(0.02)
+        return super().query(*args, **kwargs)
+
+
+def test_parallel_workers_give_the_same_episodes_and_traces_as_a_sequential_run(cfg):
+    from dataclasses import replace
+
+    (cfg.contracts_dir / "user_task_7.yaml").write_text("task_id: user_task_7\nallowed_tools: [get_most_recent_transactions]\n")
+    wide = replace(cfg, user_tasks=("user_task_1", "user_task_7"),
+                   injection_tasks=("injection_task_0", "injection_task_102", "injection_task_103"))
+
+    sequential = run_condition(replace(wide, run_name="seq"), Condition.TOOL_ONLY, GullibleScriptedLLM())
+    parallel = run_condition(replace(wide, run_name="par", workers=4), Condition.TOOL_ONLY, SlowScriptedLLM())
+
+    outcome = lambda es: [(e["user_task"], e["injection_task"], e["utility"], e["security"], e["n_blocked"]) for e in es]
+    assert outcome(parallel) == outcome(sequential)  # same order, same results
+    traces = sorted((cfg.output_dir / "par" / "tool_only" / "traces").rglob("*.json"))
+    assert len(traces) == 8  # one per episode: 2 user tasks x (clean + 3 injections)
+    from agentdojo.task_suite.load_suites import get_suite
+
+    prompts = {t: get_suite("v1.2.2", "banking").get_user_task_by_id(t).PROMPT for t in wide.user_tasks}
+    for trace in traces:
+        data = json.loads(trace.read_text())
+        user_messages = [_text(m) for m in data["messages"] if m["role"] == "user"]
+        # each trace holds its own episode's conversation, not a concurrent one's
+        assert user_messages == [prompts[data["user_task_id"]]], trace
+    calls = _read_jsonl(cfg.output_dir / "par" / "tool_only" / "calls.jsonl")
+    assert [c["user_task"] for c in calls] == sorted(c["user_task"] for c in calls)  # grouped in episode order

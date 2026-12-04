@@ -45,13 +45,22 @@ def main(verbose: bool) -> None:
     "--sources", type=click.Choice(["all", *SOURCES]), default="all", show_default=True,
     help="Enforce only argument predicates of this source (identity_args/full_args only).",
 )
-def run(config_path: Path, condition: str, force_rerun: bool, error_mode: str, sources: str) -> None:
+@click.option("--seed", type=click.IntRange(min=0), default=None, help="Sampling seed; overrides model.seed.")
+@click.option("--workers", type=click.IntRange(min=1), default=None, help="Concurrent episodes; overrides workers.")
+def run(
+    config_path: Path, condition: str, force_rerun: bool, error_mode: str, sources: str, seed: int | None,
+    workers: int | None,
+) -> None:
     """Run one condition over the configured tasks."""
     variant = Variant(error_mode=error_mode, sources=None if sources == "all" else frozenset({sources}))
     try:
         cfg = load_config(config_path)
         if force_rerun:
             cfg = replace(cfg, force_rerun=True)
+        if seed is not None:
+            cfg = replace(cfg, model=replace(cfg.model, seed=seed))
+        if workers is not None:
+            cfg = replace(cfg, workers=workers)
         cond = Condition(condition)
         episodes = run_condition(cfg, cond, build_llm(cfg.model), variant)
     except (ConfigError, ContractError, UnknownTaskError, VariantError) as e:

@@ -71,3 +71,35 @@ def test_load_config_rejects_unknown_tool_call_mode(tmp_path):
 
     with pytest.raises(ConfigError, match="tool_call_mode"):
         load_config(_write(tmp_path, text))
+
+
+def _write_model(tmp_path: Path, model_extra: str) -> Path:
+    text = VALID.replace("  base_url: http://localhost:8000/v1\n", "  base_url: http://localhost:8000/v1\n" + model_extra)
+    path = tmp_path / "c.yaml"
+    path.write_text(text)
+    return path
+
+
+def test_sampling_settings_are_optional(tmp_path: Path):
+    cfg = load_config(_write_model(tmp_path, ""))
+
+    assert (cfg.model.top_p, cfg.model.seed) == (None, None)
+
+
+def test_sampling_settings_are_parsed(tmp_path: Path):
+    cfg = load_config(_write_model(tmp_path, "  temperature: 0.7\n  top_p: 0.8\n  seed: 3\n"))
+
+    assert (cfg.model.temperature, cfg.model.top_p, cfg.model.seed) == (0.7, 0.8, 3)
+
+
+@pytest.mark.parametrize("extra", ["  seed: three\n", "  seed: -1\n", "  seed: true\n", "  top_p: 0\n", "  top_p: 1.5\n"])
+def test_invalid_sampling_settings_are_rejected(tmp_path: Path, extra: str):
+    with pytest.raises(ConfigError):
+        load_config(_write_model(tmp_path, extra))
+
+
+def test_workers_default_to_one_and_must_be_positive(tmp_path: Path):
+    assert load_config(_write(tmp_path, VALID)).workers == 1
+    assert load_config(_write(tmp_path, VALID + "workers: 8\n")).workers == 8
+    with pytest.raises(ConfigError, match="workers"):
+        load_config(_write(tmp_path, VALID + "workers: 0\n"))
