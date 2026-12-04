@@ -1,4 +1,4 @@
-"""Command-line entry point: ``argauth run|summarize|check-contracts``."""
+"""Command-line entry point: ``argauth run|summarize|stats|check-contracts``."""
 
 import json
 import logging
@@ -11,10 +11,9 @@ import openai
 from agentdojo.task_suite.load_suites import get_suite
 
 from argauth.config import ConfigError, load_config
-from argauth.contracts import ContractError, load_contracts
-from argauth.llm import build_llm
-from argauth.contracts import SOURCES
+from argauth.contracts import SOURCES, ContractError, load_contracts
 from argauth.guarded_executor import ERROR_MODES
+from argauth.llm import build_llm
 from argauth.runner import (
     Condition,
     UnknownTaskError,
@@ -24,6 +23,7 @@ from argauth.runner import (
     run_condition,
     tool_args,
 )
+from argauth.stats import DEFAULT_N_BOOT, format_stats, run_stats
 from argauth.summarize import format_summary, summarize_run
 
 
@@ -82,6 +82,21 @@ def summarize(run_dir: Path, as_json: bool) -> None:
     """Print metrics for every condition under RUN_DIR (e.g. runs/pilot)."""
     summary = summarize_run(run_dir)
     click.echo(json.dumps(summary, indent=2) if as_json else format_summary(summary))
+
+
+@main.command()
+@click.argument("run_root", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("--n-boot", type=click.IntRange(min=1), default=DEFAULT_N_BOOT, show_default=True,
+              help="Bootstrap draws.")
+@click.option("--rng-seed", type=int, default=0, show_default=True, help="Seed for the bootstrap.")
+@click.option("--json", "as_json", is_flag=True, help="Print raw JSON instead of tables.")
+def stats(run_root: Path, n_boot: int, rng_seed: int, as_json: bool) -> None:
+    """95% CIs and paired tests vs none, pooling RUN_ROOT/seed*/ (e.g. runs/eval16-qwen3-8b)."""
+    try:
+        result = run_stats(run_root, n_boot=n_boot, rng_seed=rng_seed)
+    except FileNotFoundError as e:
+        raise click.ClickException(str(e)) from e
+    click.echo(json.dumps(result, indent=2) if as_json else format_stats(result))
 
 
 @main.command("check-contracts")
