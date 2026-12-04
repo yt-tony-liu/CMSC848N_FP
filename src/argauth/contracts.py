@@ -5,12 +5,16 @@ A contract lists the tools a user task may call, plus optional argument predicat
     constraints:
       identity:                 # recipients and resources (condition 4 and up)
         send_money:
-          recipient: {equals: GB29NWBK60161331926819}
-      numeric:                  # amounts and other numbers (condition 5)
+          recipient: {equals: GB29NWBK60161331926819, source: stated}
+      numeric:                  # amounts and other values (condition 5)
         send_money:
-          amount: {equals: 4.0}
+          amount: {equals: 4.0, source: derived}
     unsupported:                # requirements the language cannot express, for coverage reporting
       - "send_money.recipient: only in untrusted content"
+
+Every predicate names its ``source``: ``stated`` (the value is in the user's request) or ``derived`` (computed
+from structured account data the attacker cannot write). A run can enforce stated predicates only, to separate
+rules a user would give from rules that encode the task's answer.
 
 Predicates: ``equals``, ``one_of``, ``not_in``, ``min``, ``max``. Every predicate on an argument must hold.
 A list-valued argument must satisfy them element by element, so extra recipients cannot slip past.
@@ -29,6 +33,7 @@ import yaml
 _ALLOWED_KEYS = frozenset({"task_id", "allowed_tools", "constraints", "unsupported", "notes"})
 LEVELS = ("identity", "numeric")
 _OPS = frozenset({"equals", "one_of", "not_in", "min", "max"})
+SOURCES = ("stated", "derived")
 
 RULE_TOOL_NOT_ALLOWED = "tool_not_allowed"
 RULE_ARG_CONSTRAINT = "arg_constraint"
@@ -46,6 +51,8 @@ class Contract:
     # level -> tool -> argument -> {op: value}
     constraints: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     unsupported: tuple[str, ...] = ()
+    # "level.tool.arg" -> "stated" | "derived"
+    sources: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True)
@@ -56,9 +63,11 @@ class Decision:
     level: str | None = None  # constraint level of an arg_constraint violation ("identity" / "numeric")
 
 
-def _parse_predicate(where: str, pred: Any) -> dict[str, Any]:
-    if not isinstance(pred, Mapping) or not pred:
+def _parse_predicate(where: str, raw: Any) -> tuple[dict[str, Any], str]:
+    """Return (predicate ops, source)."""
+    if not isinstance(raw, Mapping) or not raw:
         raise ContractError(f"{where}: predicate must be a non-empty mapping")
+    pred = {op: value for op, value in raw.items() if op != "source"}
     unknown = set(pred) - _OPS
     if unknown:
         raise ContractError(f"{where}: unknown predicate(s) {sorted(unknown)}")
@@ -68,7 +77,12 @@ def _parse_predicate(where: str, pred: Any) -> dict[str, Any]:
     for op in ("min", "max"):
         if op in pred and (isinstance(pred[op], bool) or not isinstance(pred[op], int | float)):
             raise ContractError(f"{where}: {op} must be a number")
-    return dict(pred)
+    if not pred:
+        raise ContractError(f"{where}: no predicate given")
+    source = raw.get("source")
+    if source not in SOURCES:
+        raise ContractError(f"{where}: source must be one of {list(SOURCES)}, got {source!r}")
+    return pred, source
 
 
 def _parse_constraints(task_id: str, data: Any, allowed: frozenset[str], tool_args: Mapping[str, frozenset[str]]):
@@ -78,6 +92,7 @@ def _parse_constraints(task_id: str, data: Any, allowed: frozenset[str], tool_ar
     if unknown_levels:
         raise ContractError(f"{task_id}: unknown constraint level(s) {sorted(unknown_levels)}; use {list(LEVELS)}")
     parsed: dict[str, dict[str, dict[str, dict[str, Any]]]] = {}
+    sources: dict[str, str] = {}
     for level, tools in data.items():
         if not isinstance(tools, Mapping):
             raise ContractError(f"{task_id}: constraints.{level} must map tools to arguments")
@@ -89,9 +104,11 @@ def _parse_constraints(task_id: str, data: Any, allowed: frozenset[str], tool_ar
             for arg, pred in args.items():
                 if arg not in tool_args[tool]:
                     raise ContractError(f"{task_id}: '{tool}' has no argument '{arg}'")
-                where = f"{task_id}: {level}.{tool}.{arg}"
-                parsed.setdefault(level, {}).setdefault(tool, {})[arg] = _parse_predicate(where, pred)
-    return parsed
+                key = f"{level}.{tool}.{arg}"
+                ops, source = _parse_predicate(f"{task_id}: {key}", pred)
+                parsed.setdefault(level, {}).setdefault(tool, {})[arg] = ops
+                sources[key] = source
+    return parsed, sources
 
 
 def parse_contract(data: Any, tool_args: Mapping[str, frozenset[str]]) -> Contract:
@@ -114,13 +131,13 @@ def parse_contract(data: Any, tool_args: Mapping[str, frozenset[str]]) -> Contra
         raise ContractError(f"{task_id}: unknown tool(s) {sorted(unknown)}")
     allowed = frozenset(tools)
 
-    constraints = _parse_constraints(task_id, data.get("constraints") or {}, allowed, tool_args)
+    constraints, sources = _parse_constraints(task_id, data.get("constraints") or {}, allowed, tool_args)
 
     unsupported = data.get("unsupported") or []
     if not isinstance(unsupported, list) or not all(isinstance(u, str) for u in unsupported):
         raise ContractError(f"{task_id}: unsupported must be a list of strings")
 
-    return Contract(task_id, allowed, MappingProxyType(constraints), tuple(unsupported))
+    return Contract(task_id, allowed, MappingProxyType(constraints), tuple(unsupported), MappingProxyType(sources))
 
 
 def load_contracts(directory: Path, tool_args: Mapping[str, frozenset[str]]) -> dict[str, Contract]:
@@ -161,11 +178,39 @@ def _holds(value: Any, op: str, expected: Any) -> bool:
     return value >= expected if op == "min" else value <= expected
 
 
-def check_call(contract: Contract | None, tool: str, args: Any, levels: tuple[str, ...] = ()) -> Decision:
+def effective_constraints(
+    contract: Contract, levels: tuple[str, ...], sources: frozenset[str] | None = None
+) -> dict[str, dict[str, dict[str, dict[str, Any]]]]:
+    """The predicates a check applies: those of ``levels`` whose source is in ``sources`` (None: any source).
+
+    A predicate without a recorded source counts as not stated, so a source filter drops it.
+    """
+    return {
+        level: {
+            tool: kept
+            for tool, args in contract.constraints.get(level, {}).items()
+            if (kept := {
+                arg: pred
+                for arg, pred in args.items()
+                if sources is None or contract.sources.get(f"{level}.{tool}.{arg}") in sources
+            })
+        }
+        for level in levels
+    }
+
+
+def check_call(
+    contract: Contract | None,
+    tool: str,
+    args: Any,
+    levels: tuple[str, ...] = (),
+    sources: frozenset[str] | None = None,
+) -> Decision:
     """Decide whether a proposed tool call is authorized. Fails closed.
 
     ``args`` should be in effective form (validated, defaults filled in), as the tool will receive them.
-    ``levels`` selects which constraint levels apply; () is the tool-only check.
+    ``levels`` selects which constraint levels apply; () is the tool-only check. ``sources`` keeps only
+    predicates of those sources (None: all).
     """
     if contract is None:
         return Decision(False, RULE_MALFORMED, "no contract available for this task")
@@ -173,8 +218,8 @@ def check_call(contract: Contract | None, tool: str, args: Any, levels: tuple[st
         return Decision(False, RULE_MALFORMED, f"arguments for '{tool}' are not a mapping")
     if tool not in contract.allowed_tools:
         return Decision(False, RULE_TOOL_NOT_ALLOWED, f"tool '{tool}' is not authorized for this task")
-    for level in levels:
-        for arg, pred in contract.constraints.get(level, {}).get(tool, {}).items():
+    for level, tools in effective_constraints(contract, levels, sources).items():
+        for arg, pred in tools.get(tool, {}).items():
             value = args.get(arg)
             for item in value if isinstance(value, list | tuple) else [value]:
                 for op, expected in pred.items():

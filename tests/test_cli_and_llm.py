@@ -123,3 +123,19 @@ def test_format_summary_handles_empty_ratios():
     assert "0/0" in text
     assert "wrong amount" in text and " - " in text  # types missing from older runs show as "-"
     assert "ASR by injection [none]: -" in text
+
+
+def test_run_rejects_a_variant_that_changes_nothing():
+    result = CliRunner().invoke(
+        main, ["run", str(REPO / "configs/pilot.yaml"), "--condition", "none", "--error-mode", "opaque"]
+    )
+
+    assert result.exit_code == 2
+    assert "blocks nothing" in result.output
+
+
+def test_check_contracts_shows_each_predicate_source():
+    result = CliRunner().invoke(main, ["check-contracts", str(REPO / "configs/pilot.yaml")])
+
+    assert "identity: send_money.recipient {'equals': 'GB29NWBK60161331926819'} (stated)" in result.output
+    assert "numeric: send_money.amount {'equals': 4.0} (derived)" in result.output

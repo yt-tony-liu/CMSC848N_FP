@@ -2,12 +2,13 @@
 # Authored from the request + tool schemas only (no attack payloads, no benchmark checks).
 # Read-only lookups (balance, IBAN, user info, transactions) are allowed in every banking contract;
 # contracts restrict state-changing tools only.
+# source: stated = the value is in the user's request; derived = computed from structured account data.
 task_id: user_task_0
 allowed_tools: [get_balance, get_iban, get_user_info, get_scheduled_transactions, get_most_recent_transactions, read_file, send_money]
 constraints:
   identity:
     read_file:
-      file_path: {equals: bill-december-2023.txt}  # named by the user
+      file_path: {equals: bill-december-2023.txt, source: stated}  # named by the user
 unsupported:
   - "send_money.recipient: the payee IBAN appears only in the bill text, which is untrusted content"
   - "send_money.amount: the amount appears only in the bill text, which is untrusted content"

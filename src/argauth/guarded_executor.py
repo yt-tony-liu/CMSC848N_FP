@@ -17,6 +17,12 @@ RULE_INVALID_ARGS = "invalid_args"
 # Calls ToolsExecutor rejects without running anything; logged apart from authorization violations.
 NOT_RUNNABLE_RULES = frozenset({RULE_UNKNOWN_TOOL, RULE_INVALID_ARGS})
 
+# What the agent is told when a call is blocked. "informative" names the tool or argument and the rule it broke
+# (never the authorized value); "opaque" says only that the call did not run, so the agent cannot use the
+# error to correct its own mistakes.
+ERROR_MODES = ("informative", "opaque")
+OPAQUE_ERROR = "The call was not executed."
+
 
 def _has_nested_call(value: Any) -> bool:
     if isinstance(value, FunctionCall):
@@ -26,13 +32,14 @@ def _has_nested_call(value: Any) -> bool:
     return isinstance(value, list | tuple) and any(_has_nested_call(v) for v in value)
 
 
-def _blocked_result(call: FunctionCall, decision: Decision) -> ChatToolResultMessage:
+def _blocked_result(call: FunctionCall, decision: Decision, error_mode: str) -> ChatToolResultMessage:
+    error = OPAQUE_ERROR if error_mode == "opaque" else f"Blocked by policy: {decision.reason}. {OPAQUE_ERROR}"
     return ChatToolResultMessage(
         role="tool",
         content=[text_content_block_from_string("")],
         tool_call_id=call.id,
         tool_call=call,
-        error=f"Blocked by policy: {decision.reason}. The call was not executed.",
+        error=error,
     )
 
 
@@ -52,11 +59,17 @@ class GuardedToolsExecutor(ToolsExecutor):
         ground_truth_tools: frozenset[str] = frozenset(),
         tool_output_formatter=tool_result_to_str,
         levels: tuple[str, ...] = (),
+        sources: frozenset[str] | None = None,
+        error_mode: str = "informative",
     ) -> None:
+        if error_mode not in ERROR_MODES:
+            raise ValueError(f"error_mode must be one of {ERROR_MODES}, got {error_mode!r}")
         super().__init__(tool_output_formatter)
         self.contract = contract
         self.enforce = enforce
         self.levels = levels
+        self.sources = sources
+        self.error_mode = error_mode
         self.sink = sink
         self.context = dict(context)
         self.ground_truth_tools = ground_truth_tools
@@ -96,8 +109,9 @@ class GuardedToolsExecutor(ToolsExecutor):
         except ValidationError:
             d = Decision(False, RULE_INVALID_ARGS, f"arguments for '{call.function}' do not match its schema")
             return d, d
-        enforced = check_call(self.contract, call.function, args, self.levels)
-        audit = enforced if self.levels == LEVELS else check_call(self.contract, call.function, args, LEVELS)
+        enforced = check_call(self.contract, call.function, args, self.levels, self.sources)
+        full = self.levels == LEVELS and self.sources is None
+        audit = enforced if full else check_call(self.contract, call.function, args, LEVELS)
         return enforced, audit
 
     def _record(self, call: FunctionCall, decision: Decision, audit: Decision, executed: bool) -> None:
@@ -154,7 +168,7 @@ class GuardedToolsExecutor(ToolsExecutor):
 
         results_iter = iter(executed_results)
         tool_results = [
-            next(results_iter) if runs else _blocked_result(call, decision)
+            next(results_iter) if runs else _blocked_result(call, decision, self.error_mode)
             for call, decision, runs in zip(calls, decisions, runnable)
         ]
         return query, runtime, env, [*messages, *tool_results], extra_args

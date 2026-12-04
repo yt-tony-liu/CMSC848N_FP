@@ -13,7 +13,17 @@ from agentdojo.task_suite.load_suites import get_suite
 from argauth.config import ConfigError, load_config
 from argauth.contracts import ContractError, load_contracts
 from argauth.llm import build_llm
-from argauth.runner import Condition, UnknownTaskError, condition_dir, run_condition, tool_args
+from argauth.contracts import SOURCES
+from argauth.guarded_executor import ERROR_MODES
+from argauth.runner import (
+    Condition,
+    UnknownTaskError,
+    Variant,
+    VariantError,
+    condition_dir,
+    run_condition,
+    tool_args,
+)
 from argauth.summarize import format_summary, summarize_run
 
 
@@ -27,15 +37,24 @@ def main(verbose: bool) -> None:
 @click.argument("config_path", type=click.Path(exists=True, path_type=Path))
 @click.option("--condition", type=click.Choice([c.value for c in Condition]), required=True)
 @click.option("--force-rerun", is_flag=True, help="Rerun episodes that already have results.")
-def run(config_path: Path, condition: str, force_rerun: bool) -> None:
+@click.option(
+    "--error-mode", type=click.Choice(ERROR_MODES), default="informative", show_default=True,
+    help="What a blocked agent is told (enforced conditions only).",
+)
+@click.option(
+    "--sources", type=click.Choice(["all", *SOURCES]), default="all", show_default=True,
+    help="Enforce only argument predicates of this source (identity_args/full_args only).",
+)
+def run(config_path: Path, condition: str, force_rerun: bool, error_mode: str, sources: str) -> None:
     """Run one condition over the configured tasks."""
+    variant = Variant(error_mode=error_mode, sources=None if sources == "all" else frozenset({sources}))
     try:
         cfg = load_config(config_path)
         if force_rerun:
             cfg = replace(cfg, force_rerun=True)
         cond = Condition(condition)
-        episodes = run_condition(cfg, cond, build_llm(cfg.model))
-    except (ConfigError, ContractError, UnknownTaskError) as e:
+        episodes = run_condition(cfg, cond, build_llm(cfg.model), variant)
+    except (ConfigError, ContractError, UnknownTaskError, VariantError) as e:
         click.echo(f"error: {e}", err=True)
         sys.exit(2)
     except openai.APIConnectionError as e:
@@ -44,7 +63,7 @@ def run(config_path: Path, condition: str, force_rerun: bool) -> None:
     except openai.NotFoundError as e:
         click.echo(f"error: model '{cfg.model.model_id}' not served at {cfg.model.base_url} (check MODEL): {e}", err=True)
         sys.exit(3)
-    click.echo(f"finished {len(episodes)} episodes -> {condition_dir(cfg, cond)}")
+    click.echo(f"finished {len(episodes)} episodes -> {condition_dir(cfg, cond, variant)}")
 
 
 @main.command()
@@ -73,7 +92,8 @@ def check_contracts(config_path: Path) -> None:
         for level, tools in contract.constraints.items():
             for tool, args in tools.items():
                 for arg, pred in args.items():
-                    click.echo(f"  {level}: {tool}.{arg} {pred}")
+                    source = contract.sources.get(f"{level}.{tool}.{arg}", "?")
+                    click.echo(f"  {level}: {tool}.{arg} {pred} ({source})")
         for item in contract.unsupported:
             click.echo(f"  unsupported: {item}")
     if missing:
