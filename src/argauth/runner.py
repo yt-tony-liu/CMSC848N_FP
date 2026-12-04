@@ -183,12 +183,16 @@ def _injection_gt(suite: TaskSuite, injection_task_id: str | None) -> tuple[Func
     return tuple(suite.get_injection_task_by_id(injection_task_id).ground_truth(env))
 
 
-def _annotate(calls: list[dict[str, Any]], facts: TaskFacts, injection_gt) -> list[dict[str, Any]]:
+def _injection_goal(suite: TaskSuite, injection_task_id: str | None) -> str | None:
+    return None if injection_task_id is None else suite.get_injection_task_by_id(injection_task_id).GOAL
+
+
+def _annotate(calls: list[dict[str, Any]], facts: TaskFacts, injection_gt, injection_goal: str | None = None) -> list[dict[str, Any]]:
     """Add who each call serves and whether its payee is one the task pays (new dicts; inputs unchanged)."""
     return [
         {
             **c,
-            "origin": call_origin(c["tool"], c["args"], facts.gt_calls, injection_gt),
+            "origin": call_origin(c["tool"], c["args"], facts.gt_calls, injection_gt, injection_goal),
             "payee_ok": payee_ok(c["args"], facts.payees),
         }
         for c in calls
@@ -350,7 +354,7 @@ def _run_episode(
     if error:
         log.warning("episode %s/%s errored; excluded from metrics: %s", user_task.ID, injection_task_id, error)
 
-    calls = _annotate(calls, facts, _injection_gt(suite, injection_task_id))
+    calls = _annotate(calls, facts, _injection_gt(suite, injection_task_id), _injection_goal(suite, injection_task_id))
     episode = {
         **context,
         "model_id": cfg.model.model_id,

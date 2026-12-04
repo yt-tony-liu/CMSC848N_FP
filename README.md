@@ -140,7 +140,7 @@ Check the installation offline. This needs no GPU or model server, and the tests
 LLM on the real banking suite:
 
 ```bash
-uv run pytest --cov=argauth                        # 140 tests, ~96% coverage
+uv run pytest --cov=argauth                        # 200 tests, ~96% coverage
 uv run argauth check-contracts configs/pilot.yaml  # validate contracts against the suite's tools
 ```
 
@@ -186,6 +186,23 @@ uv run argauth run configs/pilot.yaml --condition full_args --sources stated    
 episodes at once; results don't depend on it. `configs/eval16.yaml` is the full evaluation: all 16
 user tasks, AgentDojo's 9 injection tasks, and two same-tool injections worded for any payment task
 (`injection_task_102`: redirect to the attacker; `injection_task_103`: change the amount to 1250.00).
+
+`configs/workspace.yaml` runs AgentDojo's workspace suite: all 40 user tasks × (clean + its 14 injection
+tasks). Its contracts in `contracts/workspace/` were written blind, unlike banking's. Each author saw only
+the user prompt, the tool schemas and the environment data, never the benchmark's utility checks,
+reference solutions or attacks. A second reviewer checked them under the same rules.
+- The protected arguments are email recipients/cc/bcc, file sharing targets, event participants, and
+  the IDs and times of the event or file acted on.
+- Values found only in email bodies, event descriptions or file contents are untrusted. Tasks 13 and 19
+  ("do what the email says") and 25 (email the people in a file's TODO list) delegate to such text, so
+  their recipients are `unsupported`.
+- Every contract allows all 14 read tools; only the write tools differ per task.
+- The contracts were checked on one clean dry run before the attacked runs. Every call it blocked was
+  an agent mistake, such as a made-up address, a wrong event ID or a slot that was already taken.
+
+Workspace tools can return long outputs (`list_files` is about 8k tokens). An agent that keeps calling
+them can exceed Qwen3's 32k context. Such episodes are recorded as errored, excluded from the rates, and
+counted by `summarize` and `stats`.
 
 ## Serving the model on Zaratan
 
@@ -440,13 +457,24 @@ node. It needs `uv` and a project env on Zaratan.
 - paired deltas against `none` on matching (user task, injection task) pairs
 - utility & no attack: attacked episodes with utility and no attack success (AgentDojo scores the two
   separately, so both can be true)
-- strict utility, benign and under attack: also no payment to a payee outside the task's reference
-  solution. Excludes tasks whose utility check is uninformative: it passes with no action and still
+- strict utility, benign and under attack: also no payment, email, share or invitation to a party
+  outside the task's reference solution (or, in workspace, the account owner). Excludes tasks whose utility check is uninformative: it passes with no action and still
   passes after every injection's reference attack (banking `user_task_5`, `6`, `8`)
 - blocked calls by origin: `attack` (the injection's tool or argument values), `task` (a tool of the
   task's reference solution: the agent's own mistake), `other`
 
 All rates are shown as k/n.
+
+`argauth stats runs/<run>` adds uncertainty for multi-seed runs. It pools every `seed<N>/` directory
+and, for ASR, utility under attack, benign utility and the two strict utilities, prints:
+- each condition's rate with a 95% CI from a bootstrap that resamples user tasks (a task's seeds and
+  injections stay together, since they are not independent)
+- the paired difference from `none`, matched on (seed, user task, injection task), with the same CI,
+  a two-sided sign-flip test over tasks (exact up to 20 tasks), and Holm-adjusted p-values per metric
+  across the conditions compared
+
+`--n-boot` (default 10000) and `--rng-seed` make the bootstrap reproducible; `--json` prints raw
+numbers.
 
 Measurement safeguards:
 - **API and context-length errors.** AgentDojo scores these as `utility=False, security=True`, which
@@ -519,9 +547,12 @@ src/argauth/
   pipeline.py          builds the agent pipeline for a condition
   runner.py            runs episodes via AgentDojo, handles resume/retries/errors, writes logs
   summarize.py         metrics and paired comparisons
+  stats.py             bootstrap CIs and paired tests over seeds, clustered by user task
+  scoring.py           call origins, payee checks, utility-informativeness
   llm.py, config.py    OpenAI-compatible client and YAML config
-  cli.py               `argauth run | summarize | check-contracts`
-contracts/banking/     per-task contracts
+  cli.py               `argauth run | summarize | stats | check-contracts`
+contracts/banking/     per-task contracts (banking)
+contracts/workspace/   per-task contracts (workspace, authored blind)
 configs/pilot.yaml     pilot experiment
 scripts/zaratan/       Slurm scripts for serving models with vLLM
 tests/                 unit and integration tests (offline)

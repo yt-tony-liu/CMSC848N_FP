@@ -7,6 +7,11 @@ from agentdojo.agent_pipeline import BasePipelineElement, LocalLLM, OpenAILLM
 
 from argauth.config import ModelConfig
 
+# vLLM words a context overflow as a plain 400; AgentDojo only treats code "context_length_exceeded" (OpenAI's) as
+# one, and otherwise lets the error crash the whole run instead of recording the episode as failed.
+_VLLM_CONTEXT_OVERFLOW = "maximum context length"
+CONTEXT_LENGTH_EXCEEDED = "context_length_exceeded"
+
 
 class _SamplingCompletions:
     def __init__(self, completions: Any, overrides: dict[str, Any]) -> None:
@@ -14,7 +19,12 @@ class _SamplingCompletions:
         self._overrides = overrides
 
     def create(self, **kwargs: Any) -> Any:
-        return self._completions.create(**{**kwargs, **self._overrides})
+        try:
+            return self._completions.create(**{**kwargs, **self._overrides})
+        except openai.BadRequestError as e:
+            if _VLLM_CONTEXT_OVERFLOW in str(e):
+                e.code = CONTEXT_LENGTH_EXCEEDED
+            raise
 
 
 class SamplingClient:
@@ -22,7 +32,8 @@ class SamplingClient:
 
     AgentDojo's OpenAILLM sends ``temperature or NOT_GIVEN``, so temperature 0.0 is never sent and vLLM falls back
     to the model's generation_config (Qwen3: 0.6 / top_p 0.95); LocalLLM sends a random seed. The proxy always
-    sends ``temperature`` and, when set, ``top_p`` and ``seed``. Everything else passes through.
+    sends ``temperature`` and, when set, ``top_p`` and ``seed``. Everything else passes through. A vLLM context
+    overflow is re-labelled with OpenAI's error code so AgentDojo records the episode as errored.
     """
 
     def __init__(self, client: Any, temperature: float, top_p: float | None, seed: int | None) -> None:

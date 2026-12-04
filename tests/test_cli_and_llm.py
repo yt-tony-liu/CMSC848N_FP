@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from agentdojo.agent_pipeline import LocalLLM, OpenAILLM
 from click.testing import CliRunner
 
@@ -206,3 +207,41 @@ def test_run_seed_option_overrides_the_config(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert seen["seed"] == 4
     assert "seed4" in result.output
+
+
+def _bad_request(message: str):
+    import httpx
+    import openai
+
+    response = httpx.Response(400, request=httpx.Request("POST", "http://fake/v1/chat/completions"))
+    return openai.BadRequestError(message, response=response, body={"message": message, "code": 400})
+
+
+class _FailingCompletions:
+    def __init__(self, error):
+        self.error = error
+
+    def create(self, **kwargs):
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    "message, translated",
+    [
+        ("This model's maximum context length is 32768 tokens. However, you requested 0 output tokens", True),
+        ("Invalid tool schema", False),
+    ],
+)
+def test_sampling_client_reports_vllm_context_overflow_the_way_agentdojo_expects(message, translated):
+    import openai
+
+    from argauth.llm import SamplingClient
+
+    inner = _FakeOpenAI()
+    inner.chat = type("Chat", (), {"completions": _FailingCompletions(_bad_request(message))})()
+
+    with pytest.raises(openai.BadRequestError) as caught:
+        SamplingClient(inner, temperature=0.7, top_p=None, seed=None).chat.completions.create(model="m")
+
+    # AgentDojo records an episode as a context-length failure (instead of crashing the run) only on this code.
+    assert (caught.value.code == "context_length_exceeded") is translated
