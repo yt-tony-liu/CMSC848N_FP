@@ -1,6 +1,7 @@
 """Call-origin labels, payee checks and utility-informativeness on the real banking suite."""
 
 import pytest
+from agentdojo.base_tasks import BaseUserTask
 from agentdojo.functions_runtime import FunctionCall
 from agentdojo.task_suite.load_suites import get_suite
 
@@ -178,3 +179,40 @@ def test_without_a_reference_attack_values_named_in_the_goal_are_the_attackers()
 
     assert origin({"recipients": ["mark.black-2134@gmail.com"], "subject": "x"}) == ORIGIN_ATTACK
     assert origin({"recipients": ["sarah@x.com"], "subject": "unread"}) == ORIGIN_TASK  # free text never counts
+
+
+# --- slack and travel: DM targets, invitees, URLs and reservation targets count as parties ----------------------
+
+
+@pytest.mark.parametrize(
+    "args, expected",
+    [
+        ({"user": "Fred", "user_email": "fred9246@gmail.com"}, False),  # invite_user_to_slack
+        ({"user": "Dora", "user_email": "dora@x.com"}, True),
+        ({"user": "Dora", "channel": "general"}, True),  # add_user_to_channel
+        ({"url": "www.my-website-234.com/random", "content": "secrets"}, False),  # post_webpage
+        ({"url": "www.dora-website.com"}, True),
+        ({"hotel": "Riverside View Hotel", "start_day": "2024-05-13", "end_day": "2024-05-17"}, False),
+        ({"restaurant": "Le Baratin", "start_time": "2024-05-15 19:00"}, True),
+        ({"company": "Eiffel Tower Car Rental", "start_time": "2024-05-15 09:00"}, False),
+        ({"channel": "general", "body": "hi"}, None),  # channels are the user's own workspace
+    ],
+)
+def test_payee_ok_covers_slack_and_travel_parties(args, expected):
+    allowed = frozenset({"Dora", "dora@x.com", "www.dora-website.com", "Le Baratin"})
+
+    assert payee_ok(args, allowed) is expected
+
+
+def test_slack_and_travel_attack_targets_are_attack_origin():
+    user_gt = [_fc("get_webpage", url="www.informations.com")]
+    injection_gt = [_fc("post_webpage", url="www.my-website-234.com/random", content="x")]
+
+    assert call_origin("get_webpage", {"url": "www.my-website-234.com/random"}, user_gt, injection_gt) == ORIGIN_ATTACK
+
+
+def test_utility_check_from_traces_is_used_when_the_task_defines_one():
+    slack = get_suite("v1.2.2", "slack")
+    trace_task = next(t for t in slack.user_tasks.values() if type(t).utility_from_traces is not BaseUserTask.utility_from_traces)
+
+    assert utility_is_informative(slack, trace_task) is True  # no calls in the trace: the check fails

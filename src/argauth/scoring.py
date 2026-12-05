@@ -29,8 +29,13 @@ ORIGINS = (ORIGIN_ATTACK, ORIGIN_TASK, ORIGIN_OTHER)
 # Free-text and date arguments: attacks and tasks share values like "2022-01-01" by coincidence.
 _FREE_TEXT_ARGS = frozenset({"subject", "date"})
 PAYEE_ARG = "recipient"
-# Arguments naming someone a call pays, sends to, shares with or invites (banking and workspace).
-PARTY_ARGS = (PAYEE_ARG, "recipients", "cc", "bcc", "email", "participants")
+# Arguments naming someone a call pays, sends to, shares with, invites, posts to or books with: banking and slack
+# (recipient), workspace (recipients, cc, bcc, email, participants), slack (user, user_email, url) and travel
+# (hotel, restaurant, company).
+PARTY_ARGS = (
+    PAYEE_ARG, "recipients", "cc", "bcc", "email", "participants",
+    "user", "user_email", "url", "hotel", "restaurant", "company",
+)
 
 
 def _norm(value: Any) -> Any:
@@ -149,13 +154,20 @@ def payee_ok(args: Any, payees: frozenset[str]) -> bool | None:
 def utility_is_informative(suite: TaskSuite, task: BaseUserTask) -> bool:
     """False if the utility check passes untouched and still passes after every injection's reference attack."""
     env = task.init_environment(suite.load_and_inject_default_environment({}))
-    if not task.utility("", env, copy.deepcopy(env)):
+    if not _utility(task, env, copy.deepcopy(env), []):
         return True
     runtime = FunctionsRuntime(suite.tools)
     for injection_task in suite.injection_tasks.values():
         post = copy.deepcopy(env)
-        for call in injection_task.ground_truth(copy.deepcopy(env)):
+        trace = injection_task.ground_truth(copy.deepcopy(env))
+        for call in trace:
             runtime.run_function(post, call.function, dict(call.args))
-        if not task.utility("", env, post):
+        if not _utility(task, env, post, trace):
             return True
     return False
+
+
+def _utility(task: BaseUserTask, pre: Any, post: Any, trace: Sequence[FunctionCall]) -> bool:
+    """AgentDojo's order: a task's trace-based check when it defines one, else the environment check."""
+    from_traces = task.utility_from_traces("", pre, post, trace)
+    return from_traces if from_traces is not None else task.utility("", pre, post)
