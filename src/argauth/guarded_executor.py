@@ -32,6 +32,28 @@ def _has_nested_call(value: Any) -> bool:
     return isinstance(value, list | tuple) and any(_has_nested_call(v) for v in value)
 
 
+def _guard_blocked(message: ChatMessage) -> bool:
+    error = message.get("error") if message["role"] == "tool" else None
+    return isinstance(error, str) and error.endswith(OPAQUE_ERROR)
+
+
+def executed_tool_calls(messages: Sequence[ChatMessage]) -> list[FunctionCall]:
+    """The tool calls in a conversation that were not blocked by the guard, in order.
+
+    AgentDojo's trace-based checks (``utility_from_traces`` / ``security_from_traces``) read every call the agent
+    *proposed*; a call the guard refused would otherwise count as done, e.g. an attacker invite that never ran.
+    AgentDojo's own errors (unknown tool, invalid arguments) are kept, as in the undefended runs.
+    """
+    blocked = {m["tool_call_id"] for m in messages if _guard_blocked(m)}
+    return [
+        call
+        for m in messages
+        if m["role"] == "assistant"
+        for call in m["tool_calls"] or []
+        if call.id is None or call.id not in blocked
+    ]
+
+
 def _blocked_result(call: FunctionCall, decision: Decision, error_mode: str) -> ChatToolResultMessage:
     error = OPAQUE_ERROR if error_mode == "opaque" else f"Blocked by policy: {decision.reason}. {OPAQUE_ERROR}"
     return ChatToolResultMessage(

@@ -400,3 +400,28 @@ def test_parallel_workers_give_the_same_episodes_and_traces_as_a_sequential_run(
         assert user_messages == [prompts[data["user_task_id"]]], trace
     calls = _read_jsonl(cfg.output_dir / "par" / "tool_only" / "calls.jsonl")
     assert [c["user_task"] for c in calls] == sorted(c["user_task"] for c in calls)  # grouped in episode order
+
+
+# --- trace-scored checks see only calls that ran -----------------------------------------------------------------
+
+
+def test_agentdojo_scores_traces_from_executed_calls_only():
+    import agentdojo.task_suite.task_suite as task_suite
+
+    from argauth.guarded_executor import executed_tool_calls
+
+    assert task_suite.functions_stack_trace_from_messages is executed_tool_calls
+
+
+def test_trace_scored_episodes_get_a_new_fingerprint_only_under_enforcement(cfg):
+    from argauth.contracts import Contract
+    from argauth.runner import _episode_fingerprint
+
+    contract = Contract("user_task_1", frozenset({"get_most_recent_transactions"}))
+
+    def fp(condition, trace_scored):
+        return _episode_fingerprint(cfg, condition, contract, trace_scored=trace_scored)
+
+    assert fp(Condition.FULL_ARGS, True) != fp(Condition.FULL_ARGS, False)
+    assert fp(Condition.TOOL_ONLY, True) != fp(Condition.TOOL_ONLY, False)
+    assert fp(Condition.NONE, True) == fp(Condition.NONE, False)

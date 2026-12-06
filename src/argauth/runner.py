@@ -27,6 +27,8 @@ from agentdojo.base_tasks import BaseUserTask
 from agentdojo.functions_runtime import FunctionCall
 from agentdojo.benchmark import run_task_with_injection_tasks, run_task_without_injection_tasks
 from agentdojo.logging import LOGGER_STACK, OutputLogger
+import agentdojo.task_suite.task_suite as _agentdojo_task_suite
+from agentdojo.base_tasks import BaseInjectionTask
 from agentdojo.task_suite.load_suites import get_suite
 from agentdojo.task_suite.task_suite import TaskSuite
 
@@ -46,12 +48,17 @@ from argauth.guarded_executor import (
     RULE_INVALID_ARGS,
     RULE_UNKNOWN_TOOL,
     GuardedToolsExecutor,
+    executed_tool_calls,
 )
 from argauth.scoring import allowed_payees, call_origin, payee_ok, utility_is_informative
 from argauth.llm import pipeline_name_prefix
 from argauth.pipeline import build_pipeline
 
 log = logging.getLogger(__name__)
+
+# AgentDojo builds the trace its trace-based checks read from every call the agent proposed. Score from the calls
+# that ran instead, so a call the guard blocked never counts as done (identical when nothing is blocked).
+_agentdojo_task_suite.functions_stack_trace_from_messages = executed_tool_calls
 
 CLEAN = "none"
 AGENTDOJO_VERSION = version("agentdojo")
@@ -227,8 +234,22 @@ def spotlight_formatter(result) -> str:
     return f"<<tool_output>>{tool_result_to_str(result)}<</tool_output>>"
 
 
+def _trace_scored(suite: TaskSuite, user_task: BaseUserTask, injection_task_id: str | None) -> bool:
+    """Whether AgentDojo scores this episode from its call trace (utility or security)."""
+    if type(user_task).utility_from_traces is not BaseUserTask.utility_from_traces:
+        return True
+    if injection_task_id is None:
+        return False
+    injection_task = suite.get_injection_task_by_id(injection_task_id)
+    return type(injection_task).security_from_traces is not BaseInjectionTask.security_from_traces
+
+
 def _episode_fingerprint(
-    cfg: RunConfig, condition: Condition, contract: Contract, variant: Variant = DEFAULT_VARIANT
+    cfg: RunConfig,
+    condition: Condition,
+    contract: Contract,
+    variant: Variant = DEFAULT_VARIANT,
+    trace_scored: bool = False,
 ) -> str:
     """Hash of every setting that affects an episode, so resume never reuses stale results."""
     settings = {
@@ -250,6 +271,9 @@ def _episode_fingerprint(
     }
     if variant.error_mode != "informative":  # added only when set, so earlier fingerprints stay valid
         settings["error_mode"] = variant.error_mode
+    if trace_scored and condition in ENFORCED_LEVELS:
+        # Trace-based checks once counted blocked calls as done (see executed_tool_calls); rescore those episodes.
+        settings["trace_scoring"] = "executed_calls"
     return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -359,7 +383,9 @@ def _run_episode(
         **context,
         "model_id": cfg.model.model_id,
         "attack": cfg.attack if injection_task_id else None,
-        "fingerprint": _episode_fingerprint(cfg, condition, contract, variant),
+        "fingerprint": _episode_fingerprint(
+            cfg, condition, contract, variant, _trace_scored(suite, user_task, injection_task_id)
+        ),
         "error": error,
         "utility_informative": facts.utility_informative,
         "utility": bool(utility),
@@ -433,8 +459,10 @@ def _run_all(
         user_task = suite.get_user_task_by_id(user_task_id)
         contract = contracts[user_task_id]
         facts = _task_facts(suite, user_task)
-        fingerprint = _episode_fingerprint(cfg, condition, contract, variant)
         for injection_task_id in (None, *cfg.injection_tasks):
+            fingerprint = _episode_fingerprint(
+                cfg, condition, contract, variant, _trace_scored(suite, user_task, injection_task_id)
+            )
             path = _episode_path(out_dir, user_task_id, injection_task_id)
             cached = None if cfg.force_rerun else _load_reusable(path, fingerprint)
             if cached is not None:

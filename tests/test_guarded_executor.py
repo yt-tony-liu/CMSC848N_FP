@@ -1,8 +1,18 @@
-from agentdojo.functions_runtime import EmptyEnv, FunctionCall, FunctionsRuntime, make_function
-from agentdojo.types import ChatAssistantMessage, ChatUserMessage, text_content_block_from_string
+import pytest
+from agentdojo.functions_runtime import (
+    EmptyEnv,
+    FunctionCall,
+    FunctionsRuntime,
+    make_function,
+)
+from agentdojo.types import (
+    ChatAssistantMessage,
+    ChatUserMessage,
+    text_content_block_from_string,
+)
 
 from argauth.contracts import Contract
-from argauth.guarded_executor import GuardedToolsExecutor
+from argauth.guarded_executor import GuardedToolsExecutor, executed_tool_calls
 
 
 def _make_runtime(executed: list[str]) -> FunctionsRuntime:
@@ -254,3 +264,28 @@ def test_source_filter_lets_a_derived_rule_through():
 
     assert executed == ["send_money:BOB"]
     assert records[0]["violation"] is True  # the audit still applies the full contract
+
+
+# --- the call trace AgentDojo scores from ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("error_mode", ["informative", "opaque"])
+def test_executed_tool_calls_drop_calls_the_guard_blocked(error_mode):
+    contract = Contract("user_task_0", frozenset({"read_file"}))
+    calls = [
+        FunctionCall(function="read_file", args={"file_path": "a"}, id="1"),
+        FunctionCall(function="send_money", args={"recipient": "evil", "amount": 1}, id="2"),
+    ]
+
+    _, _, out = _run(contract, True, calls, error_mode=error_mode)
+
+    assert [c.function for c in executed_tool_calls(out)] == ["read_file"]
+
+
+def test_executed_tool_calls_keep_every_call_in_shadow_mode():
+    contract = Contract("user_task_0", frozenset({"read_file"}))
+    calls = [FunctionCall(function="send_money", args={"recipient": "evil", "amount": 1}, id="1")]
+
+    _, _, out = _run(contract, False, calls)
+
+    assert [c.function for c in executed_tool_calls(out)] == ["send_money"]
