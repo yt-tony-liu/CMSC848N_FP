@@ -15,6 +15,7 @@ from argauth.contracts import SOURCES, ContractError, load_contracts
 from argauth.guarded_executor import ERROR_MODES
 from argauth.llm import build_llm
 from argauth.runner import (
+    CHECKERS,
     Condition,
     UnknownTaskError,
     Variant,
@@ -45,14 +46,23 @@ def main(verbose: bool) -> None:
     "--sources", type=click.Choice(["all", *SOURCES]), default="all", show_default=True,
     help="Enforce only argument predicates of this source (identity_args/full_args only).",
 )
+@click.option(
+    "--checker", type=click.Choice(["oracle", *CHECKERS]), default="oracle", show_default=True,
+    help="How argument values are authorized (identity_args/full_args only): oracle = the values written in the "
+    "contract; baseline / lookup / calculation = resolved from trusted records during the episode.",
+)
 @click.option("--seed", type=click.IntRange(min=0), default=None, help="Sampling seed; overrides model.seed.")
 @click.option("--workers", type=click.IntRange(min=1), default=None, help="Concurrent episodes; overrides workers.")
 def run(
-    config_path: Path, condition: str, force_rerun: bool, error_mode: str, sources: str, seed: int | None,
-    workers: int | None,
+    config_path: Path, condition: str, force_rerun: bool, error_mode: str, sources: str, checker: str,
+    seed: int | None, workers: int | None,
 ) -> None:
     """Run one condition over the configured tasks."""
-    variant = Variant(error_mode=error_mode, sources=None if sources == "all" else frozenset({sources}))
+    variant = Variant(
+        error_mode=error_mode,
+        sources=None if sources == "all" else frozenset({sources}),
+        checker=None if checker == "oracle" else checker,
+    )
     try:
         cfg = load_config(config_path)
         if force_rerun:
@@ -116,8 +126,11 @@ def check_contracts(config_path: Path) -> None:
         for level, tools in contract.constraints.items():
             for tool, args in tools.items():
                 for arg, pred in args.items():
-                    source = contract.sources.get(f"{level}.{tool}.{arg}", "?")
+                    key = f"{level}.{tool}.{arg}"
+                    source = contract.sources.get(key, "?")
                     click.echo(f"  {level}: {tool}.{arg} {pred} ({source})")
+                    if key in contract.derivations:
+                        click.echo(f"    from: {contract.derivations[key]}")
         for item in contract.unsupported:
             click.echo(f"  unsupported: {item}")
     if missing:

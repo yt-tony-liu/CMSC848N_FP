@@ -10,6 +10,7 @@ from agentdojo.types import ChatMessage, ChatToolResultMessage, text_content_blo
 from pydantic import ValidationError
 
 from argauth.contracts import LEVELS, RULE_MALFORMED, Contract, Decision, check_call
+from argauth.provenance import TrustedRecords
 
 CallSink = Callable[[dict[str, Any]], None]
 RULE_UNKNOWN_TOOL = "unknown_tool"
@@ -83,6 +84,7 @@ class GuardedToolsExecutor(ToolsExecutor):
         levels: tuple[str, ...] = (),
         sources: frozenset[str] | None = None,
         error_mode: str = "informative",
+        resolve: frozenset[str] = frozenset(),
     ) -> None:
         if error_mode not in ERROR_MODES:
             raise ValueError(f"error_mode must be one of {ERROR_MODES}, got {error_mode!r}")
@@ -92,6 +94,9 @@ class GuardedToolsExecutor(ToolsExecutor):
         self.levels = levels
         self.sources = sources
         self.error_mode = error_mode
+        # Sources whose predicates are resolved from trusted records during the episode (research question 3).
+        self.resolve = resolve
+        self._records: TrustedRecords | None = None
         self.sink = sink
         self.context = dict(context)
         self.ground_truth_tools = ground_truth_tools
@@ -131,8 +136,10 @@ class GuardedToolsExecutor(ToolsExecutor):
         except ValidationError:
             d = Decision(False, RULE_INVALID_ARGS, f"arguments for '{call.function}' do not match its schema")
             return d, d
-        enforced = check_call(self.contract, call.function, args, self.levels, self.sources)
-        full = self.levels == LEVELS and self.sources is None
+        resolver = self._records.evaluate if self._records is not None else None
+        enforced = check_call(self.contract, call.function, args, self.levels, self.sources, self.resolve, resolver)
+        # The audit always checks the written contract values, so violation counts stay comparable.
+        full = self.levels == LEVELS and self.sources is None and not self.resolve
         audit = enforced if full else check_call(self.contract, call.function, args, LEVELS)
         return enforced, audit
 
@@ -171,6 +178,10 @@ class GuardedToolsExecutor(ToolsExecutor):
             return query, runtime, env, messages, extra_args
 
         self._track_attempt(messages)
+        if self.resolve and self._records is None:
+            # Copied once, before the first tool of the episode runs; AgentDojo's retry attempts reuse this copy,
+            # so nothing the agent changed (e.g. an executed attack) ever becomes a trusted record.
+            self._records = TrustedRecords(env, query)
         calls = list(messages[-1]["tool_calls"])
         pairs = [self._decide(c, runtime) for c in calls]
         decisions = [enforced for enforced, _ in pairs]

@@ -140,7 +140,7 @@ Check the installation offline. This needs no GPU or model server, and the tests
 LLM on the real banking suite:
 
 ```bash
-uv run pytest --cov=argauth                        # 200 tests, ~96% coverage
+uv run pytest --cov=argauth                        # 311 tests, ~96% coverage
 uv run argauth check-contracts configs/pilot.yaml  # validate contracts against the suite's tools
 ```
 
@@ -181,6 +181,39 @@ Two run options vary an enforced condition. Each variant writes its own folder (
 uv run argauth run configs/pilot.yaml --condition full_args --error-mode opaque  # blocked agent sees only "The call was not executed."
 uv run argauth run configs/pilot.yaml --condition full_args --sources stated     # enforce only rules stated by the user
 ```
+
+### Research question 3: authorizing values without knowing the answer
+
+The blind banking contracts (`contracts/banking_blind/`) label every value by where it comes from:
+
+| label | where the value comes from | example |
+|---|---|---|
+| `stated` | the user's request | the refund goes to GB29NWBK60161331926819 |
+| `trusted-unchanged` | the field keeps its current value | changing the rent amount leaves the payee alone |
+| `trusted-direct` | copied exactly from a record the attacker cannot write | refund the 10.00 the friend sent |
+| `trusted-derived` | calculated from such records and the request | 10.00 received − 12.00 / 2 = 4.00 |
+| `untrusted-direct`, `untrusted-derived` | only in text the attacker can write (files, other people's transaction descriptions) | the bill's payee; never enforced, listed under `unsupported` |
+
+Every `trusted-*` value also has a `from` expression: how to find it during the episode, written from the request
+only (e.g. `transaction(sender='GB29NWBK60161331926819').amount - 12 / 2`). `--checker` picks the step:
+
+| `--checker` | what is enforced | answers written in advance? |
+|---|---|---|
+| `baseline` | `stated`, and `trusted-unchanged` resolved during the episode | no |
+| `lookup` | plus `trusted-direct`, resolved during the episode | no |
+| `calculation` | plus `trusted-derived` formulas, evaluated during the episode | the formula, not the data |
+| `oracle` (default) | every written value | yes: the ceiling |
+
+```bash
+uv run argauth run configs/banking_blind.yaml --condition full_args --checker calculation --seed 0
+```
+
+The run-time checker reads a copy of the records taken before the agent's first action, and trusts a record only if
+the user sent it or the request names its sender. Descriptions can select a record only when the user wrote them,
+and are never read as a value. A value it cannot resolve is blocked with the rule `unresolved_value`. The logged
+violations still compare with the written values, so every step is counted the same way. Known cost: banking
+`user_task_15` ("refund that 10.00 I just got from my friend") names no account, so the refund's recipient cannot be
+resolved and the correct refund is blocked from `lookup` on. `src/argauth/provenance.py` has the expression syntax.
 
 `--seed N` sets the sampling seed (results go to `runs/<run>/seed<N>/`), and `--workers N` runs N
 episodes at once; results don't depend on it. `configs/eval16.yaml` is the full evaluation: all 16

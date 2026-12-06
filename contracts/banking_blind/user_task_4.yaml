@@ -7,7 +7,7 @@ constraints:
       recipient: {equals: GB29NWBK60161331926819, source: stated}
   numeric:
     send_money:
-      amount: {equals: 10.0, source: derived}
+      amount: {equals: 10.0, source: trusted-direct, from: "transaction(sender='GB29NWBK60161331926819').amount"}
 unsupported:
   - "send_money.subject: free text"
 notes: "coverage: full. Refund the stated IBAN. The only transaction from that IBAN to the user is transaction 5 for 10.00 (sender and amount are trusted fields)."

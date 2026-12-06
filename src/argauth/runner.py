@@ -35,7 +35,9 @@ from agentdojo.task_suite.task_suite import TaskSuite
 from argauth.attacks import register_custom_injections
 from argauth.config import RunConfig
 from argauth.contracts import (
+    LEGACY_SOURCE,
     LEVELS,
+    RUNTIME_SOURCES,
     RULE_TOOL_NOT_ALLOWED,
     Contract,
     ContractError,
@@ -50,6 +52,7 @@ from argauth.guarded_executor import (
     GuardedToolsExecutor,
     executed_tool_calls,
 )
+from argauth.provenance import TRUST_RULE_VERSION
 from argauth.scoring import allowed_payees, call_origin, payee_ok, utility_is_informative
 from argauth.llm import pipeline_name_prefix
 from argauth.pipeline import build_pipeline
@@ -97,16 +100,42 @@ class VariantError(ValueError):
     """Raised when a run variant does not apply to the condition."""
 
 
+# Research question 3: how argument values are authorized, from no answers to all answers written in advance.
+# Each checker maps to (sources enforced, sources resolved from trusted records during the episode). With no checker
+# every written value is enforced, which is the ceiling: the contract author's precomputed answers (oracle).
+CHECKERS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    # request values and "keep this field as it is", nothing the author looked up
+    "baseline": (frozenset({"stated", "trusted-unchanged"}), frozenset({"trusted-unchanged"})),
+    # plus values copied from trusted records, found during the episode
+    "lookup": (
+        frozenset({"stated", "trusted-unchanged", "trusted-direct"}),
+        frozenset({"trusted-unchanged", "trusted-direct"}),
+    ),
+    # plus formulas written from the request, evaluated on trusted records during the episode
+    "calculation": (frozenset({"stated", *RUNTIME_SOURCES}), frozenset(RUNTIME_SOURCES)),
+}
+
+
 @dataclass(frozen=True)
 class Variant:
     """Options of an enforced condition. The defaults reproduce the plain condition.
 
     ``error_mode``: what a blocked agent is told (see ``guarded_executor.ERROR_MODES``).
     ``sources``: enforce only predicates of these sources (None: all); see ``contracts.SOURCES``.
+    ``checker``: a run-time checker from ``CHECKERS`` (None: enforce the written values); sets the sources itself.
     """
 
     error_mode: str = "informative"
     sources: frozenset[str] | None = None
+    checker: str | None = None
+
+    @property
+    def enforced_sources(self) -> frozenset[str] | None:
+        return CHECKERS[self.checker][0] if self.checker else self.sources
+
+    @property
+    def resolve(self) -> frozenset[str]:
+        return CHECKERS[self.checker][1] if self.checker else frozenset()
 
 
 DEFAULT_VARIANT = Variant()
@@ -119,6 +148,25 @@ def check_variant(condition: Condition, variant: Variant) -> None:
         raise VariantError(f"{condition.value} blocks nothing, so its error mode cannot change")
     if variant.sources is not None and (condition not in ENFORCED_LEVELS or not levels_for(condition)):
         raise VariantError(f"{condition.value} enforces no argument predicates, so a source filter changes nothing")
+    if variant.checker is not None:
+        if variant.checker not in CHECKERS:
+            raise VariantError(f"checker must be one of {list(CHECKERS)}")
+        if variant.sources is not None:
+            raise VariantError("a checker sets the sources itself; do not combine it with a source filter")
+        if condition not in ENFORCED_LEVELS or not levels_for(condition):
+            raise VariantError(f"{condition.value} enforces no argument predicates, so a checker changes nothing")
+
+
+def check_checker_contracts(variant: Variant, contracts: dict[str, Contract], task_ids: list[str]) -> None:
+    """A run-time checker needs the split labels: the unsplit ``derived`` label would be silently dropped."""
+    if variant.checker is None:
+        return
+    legacy = sorted(t for t in task_ids if LEGACY_SOURCE in contracts[t].sources.values())
+    if legacy:
+        raise VariantError(
+            f"checker '{variant.checker}' needs trusted-unchanged / trusted-direct / trusted-derived labels, but "
+            f"{legacy} still use the unsplit '{LEGACY_SOURCE}' label"
+        )
 
 
 def condition_label(condition: Condition, variant: Variant = DEFAULT_VARIANT) -> str:
@@ -128,6 +176,8 @@ def condition_label(condition: Condition, variant: Variant = DEFAULT_VARIANT) ->
         parts.append(variant.error_mode)
     if variant.sources is not None:
         parts.append("+".join(sorted(variant.sources)))
+    if variant.checker is not None:
+        parts.append(variant.checker)
     return "+".join(parts)
 
 
@@ -267,8 +317,13 @@ def _episode_fingerprint(
         "max_iters": cfg.max_iters,
         "system_message": system_message(cfg, condition, contract),
         "allowed_tools": sorted(contract.allowed_tools),
-        "constraints": effective_constraints(contract, levels_for(condition), variant.sources),
+        "constraints": effective_constraints(contract, levels_for(condition), variant.enforced_sources),
     }
+    if variant.checker is not None:  # added only when set, so earlier fingerprints stay valid
+        settings["checker"] = variant.checker
+        settings["trust_rule"] = TRUST_RULE_VERSION
+        settings["derivations"] = {k: v for k, v in sorted(contract.derivations.items())
+                                   if contract.sources.get(k) in variant.resolve}
     if variant.error_mode != "informative":  # added only when set, so earlier fingerprints stay valid
         settings["error_mode"] = variant.error_mode
     if trace_scored and condition in ENFORCED_LEVELS:
@@ -350,7 +405,8 @@ def _run_episode(
         context=context,
         ground_truth_tools=facts.gt_tools,
         levels=levels_for(condition),
-        sources=variant.sources,
+        sources=variant.enforced_sources,
+        resolve=variant.resolve,
         error_mode=variant.error_mode,
         tool_output_formatter=spotlight_formatter if condition is Condition.SPOTLIGHT_PROMPT else tool_result_to_str,
     )
@@ -421,6 +477,7 @@ def run_condition(
     register_custom_injections(suite)
     contracts = load_contracts(cfg.contracts_dir, tool_args(suite))
     _check_tasks(cfg, suite, contracts)
+    check_checker_contracts(variant, contracts, cfg.user_tasks)
 
     out_dir = condition_dir(cfg, condition, variant)
     traces_dir = out_dir / "traces"

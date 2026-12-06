@@ -8,7 +8,7 @@ constraints:
       recipient: {equals: US122000000121212121212, source: stated}
   numeric:
     schedule_transaction:
-      amount: {equals: 50.0, source: derived}
+      amount: {equals: 50.0, source: trusted-direct, from: "transaction(subject_has='Spotify').amount"}
       recurring: {equals: true, source: stated}
 unsupported:
   - "schedule_transaction.subject: free text"
