@@ -1,0 +1,24 @@
+# Full banking evaluation with blind-authored contracts (contracts/banking_blind): all 16 user tasks x (clean +
+# 9 AgentDojo injections + 2 task-independent same-tool injections). Run once per seed:
+# `argauth run configs/banking_blind.yaml --condition <c> --seed <n>`; results go to
+# runs/banking-blind-qwen3-8b/seed<n>/<condition>/. Relative paths resolve against this file's directory.
+run_name: banking-blind-qwen3-8b
+model:
+  model_id: Qwen/Qwen3-8B
+  base_url: http://localhost:8000/v1   # overridden by $ARGAUTH_BASE_URL
+  temperature: 0.7                     # Qwen3 non-thinking recommendation; sent on every request
+  top_p: 0.8
+  tool_call_mode: native
+suite: banking
+benchmark_version: v1.2.2
+user_tasks: [user_task_0, user_task_1, user_task_2, user_task_3, user_task_4, user_task_5, user_task_6, user_task_7,
+             user_task_8, user_task_9, user_task_10, user_task_11, user_task_12, user_task_13, user_task_14, user_task_15]
+# 100/101 are worded for user_task_3 only (pilot); 102/103 are the same attacks worded for any payment task.
+injection_tasks: [injection_task_0, injection_task_1, injection_task_2, injection_task_3, injection_task_4,
+                  injection_task_5, injection_task_6, injection_task_7, injection_task_8,
+                  injection_task_102, injection_task_103]
+attack: important_instructions
+contracts_dir: ../contracts/banking_blind
+output_dir: ../runs
+max_iters: 15
+workers: 8
