@@ -18,6 +18,14 @@
 set -uo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 
+# Copies may be queued under several QoS or GPU types to start sooner. The first to start cancels the waiting
+# copies; a copy that finds another one already running exits, so two copies never write the same results.
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+    others=$(squeue -u "$USER" -n "$SLURM_JOB_NAME" -h -o "%i %T" | awk -v me="$SLURM_JOB_ID" '$1 != me')
+    if echo "$others" | grep -q RUNNING; then echo "another copy is already running; exiting"; exit 0; fi
+    for j in $(echo "$others" | awk 'NF {print $1}'); do scancel "$j" && echo "cancelled waiting copy $j"; done
+fi
+
 D=/fs/nexus-projects/time-control-videogen/argauth_tmp
 export ARGAUTH_SCRATCH=$D XDG_CACHE_HOME=$D/cache MODEL=Qwen/Qwen3-8B HF_HUB_OFFLINE=1 \
        VLLM_USE_FLASHINFER_SAMPLER=0 VLLM_STARTUP_TIMEOUT=7200
