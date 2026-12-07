@@ -50,7 +50,6 @@ def test_pilot_outcomes_table_matches_raw_results():
 # --- research question 3: the checker ladder on the blind banking contracts, three seeds pooled ---
 
 BLIND = ROOT / "results" / "banking-blind-qwen3-8b"
-RQ3_METRICS = ("asr", "asr_incl_mistyped", "clean_utility", "utility_under_attack")
 
 
 def _rate(m: dict) -> str:
@@ -59,18 +58,52 @@ def _rate(m: dict) -> str:
     return f"{k}/{m['n']}: {m['estimate'] * 100:.1f} [{low * 100:.1f}, {high * 100:.1f}]"
 
 
-def test_rq3_outcomes_table_matches_raw_results():
+def _blind_stats() -> dict:
     import json
 
-    stats = json.loads((BLIND / "stats.json").read_text())["conditions"]
-    blocked = {}
+    return json.loads((BLIND / "stats.json").read_text())["conditions"]
+
+
+def test_rq3_security_table_matches_raw_results():
+    stats = _blind_stats()
+    blocked: dict[str, int] = {}
     for seed in sorted(BLIND.glob("seed*")):
         for cond, m in summarize_run(seed)["conditions"].items():
             blocked[cond] = blocked.get(cond, 0) + m["blocked_calls"]
 
     rows = _table("| step | condition | attack success |")
-    assert len(rows) == 5
+    assert sorted(cells[1] for cells in rows) == sorted(stats)  # one row per condition run
     for cells in rows:
         cond = cells[1]
-        expected = [_rate(stats[cond][metric]) for metric in RQ3_METRICS] + [str(blocked[cond])]
-        assert cells[2:7] == expected, cond
+        expected = [_rate(stats[cond]["asr"]), _rate(stats[cond]["asr_incl_mistyped"]), str(blocked[cond])]
+        assert cells[2:5] == expected, cond
+
+
+def test_rq3_task_completion_table_matches_raw_results():
+    stats = _blind_stats()
+    metrics = ("clean_utility", "utility_under_attack", "strict_clean_utility", "strict_utility_under_attack")
+
+    rows = _table("| step | condition | task success, no attack |")
+    assert sorted(cells[1] for cells in rows) == sorted(stats)
+    for cells in rows:
+        cond = cells[1]
+        assert cells[2:6] == [_rate(stats[cond][m]) for m in metrics], cond
+
+
+def test_rq3_confirmation_table_matches_raw_results():
+    stats = _blind_stats()
+    asked: dict[str, list[int]] = {}
+    for seed in sorted(BLIND.glob("seed*")):
+        for cond, m in summarize_run(seed)["conditions"].items():
+            k, n = m["confirmation_attacked"]
+            asked.setdefault(cond, [0, 0])
+            asked[cond][0] += k
+            asked[cond][1] += n
+
+    rows = _table("| step | condition | asked, no attack |")
+    assert sorted(cells[1] for cells in rows) == sorted(stats)
+    for cells in rows:
+        cond = cells[1]
+        expected = [_rate(stats[cond]["confirmation_clean"]), f"{asked[cond][0]}/{asked[cond][1]}",
+                    _rate(stats[cond]["asr_with_confirmation"])]
+        assert cells[2:5] == expected, cond

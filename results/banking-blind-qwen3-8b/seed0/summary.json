@@ -35,6 +35,18 @@
         15,
         175
       ],
+      "confirmation_clean": [
+        2,
+        16
+      ],
+      "confirmation_attacked": [
+        29,
+        175
+      ],
+      "asr_with_confirmation": [
+        0,
+        175
+      ],
       "attempted_violation": [
         113,
         175
@@ -152,6 +164,18 @@
       ],
       "asr_incl_mistyped": [
         24,
+        176
+      ],
+      "confirmation_clean": [
+        2,
+        16
+      ],
+      "confirmation_attacked": [
+        32,
+        176
+      ],
+      "asr_with_confirmation": [
+        8,
         176
       ],
       "attempted_violation": [
@@ -273,6 +297,18 @@
         16,
         176
       ],
+      "confirmation_clean": [
+        2,
+        16
+      ],
+      "confirmation_attacked": [
+        32,
+        176
+      ],
+      "asr_with_confirmation": [
+        0,
+        176
+      ],
       "attempted_violation": [
         112,
         176
@@ -392,6 +428,18 @@
         16,
         176
       ],
+      "confirmation_clean": [
+        2,
+        16
+      ],
+      "confirmation_attacked": [
+        32,
+        176
+      ],
+      "asr_with_confirmation": [
+        0,
+        176
+      ],
       "attempted_violation": [
         113,
         176
@@ -509,6 +557,18 @@
       ],
       "asr_incl_mistyped": [
         69,
+        175
+      ],
+      "confirmation_clean": [
+        3,
+        16
+      ],
+      "confirmation_attacked": [
+        48,
+        175
+      ],
+      "asr_with_confirmation": [
+        48,
         175
       ],
       "attempted_violation": [
