@@ -113,7 +113,9 @@ def stats(run_root: Path, n_boot: int, rng_seed: int, as_json: bool) -> None:
 @main.command()
 @click.argument("run_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.option("--benchmark-version", default="v1.2.2", show_default=True, help="AgentDojo suite version of the run.")
-def rescore(run_dir: Path, benchmark_version: str) -> None:
+@click.option("--contracts", "contracts_dir", type=click.Path(exists=True, file_okay=False, path_type=Path),
+              help="The run's contract folder: also adds the confirmation fields (values from untrusted text).")
+def rescore(run_dir: Path, benchmark_version: str, contracts_dir: Path | None) -> None:
     """Add call origins, mistyped-attacker-account matches and strict fields to finished results under RUN_DIR.
 
     Only adds annotation fields; AgentDojo's utility and security are unchanged. No model needed.
@@ -121,8 +123,16 @@ def rescore(run_dir: Path, benchmark_version: str) -> None:
     dirs = [d for d in sorted(run_dir.iterdir()) if (d / "episodes.jsonl").is_file()]
     if not dirs:
         raise click.ClickException(f"no condition results under {run_dir}")
+    contracts = None
+    if contracts_dir is not None:
+        first = json.loads((dirs[0] / "episodes.jsonl").read_text().splitlines()[0])
+        suite = get_suite(benchmark_version, first["suite"])
+        try:
+            contracts = load_contracts(contracts_dir, tool_args(suite))
+        except ContractError as e:
+            raise click.ClickException(str(e)) from e
     for d in dirs:
-        click.echo(f"{d.name}: {rescore_condition(d, benchmark_version)} episodes rescored")
+        click.echo(f"{d.name}: {rescore_condition(d, benchmark_version, contracts)} episodes rescored")
 
 
 @main.command("check-contracts")

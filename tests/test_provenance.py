@@ -177,3 +177,33 @@ def test_one_of_keeps_literal_alternatives_when_a_lookup_fails():
     assert check({"recipient": None, "subject": "no such id"}).allowed  # null still allowed
     assert not check({"recipient": "US122000000121212121212", "subject": "no such id"}).allowed
     assert check({"recipient": "US122000000121212121212", "subject": 7}).allowed
+
+
+# --- values from untrusted text: the (tool, argument) pairs a confirmation step would show the user ---
+
+
+def _with_unsupported(entries):
+    return {"task_id": "t", "allowed_tools": ["send_money"], "unsupported": entries}
+
+
+def test_untrusted_entries_become_tool_argument_pairs():
+    contract = parse_contract(_with_unsupported([
+        "untrusted-direct: send_money.recipient: only in the bill",
+        "untrusted-derived: send_money.amount/date: implied by the file",
+        "send_money.subject: free text",  # no label: not a value from untrusted text
+    ]), TOOLS)
+
+    assert contract.untrusted == {("send_money", "recipient"), ("send_money", "amount"), ("send_money", "date")}
+
+
+@pytest.mark.parametrize(
+    "entry, message",
+    [
+        ("untrusted-direct send_money.recipient", "must read"),
+        ("untrusted-direct: pay.recipient: why", "unknown tool"),
+        ("untrusted-direct: send_money.iban: why", "no argument"),
+    ],
+)
+def test_malformed_untrusted_entries_are_rejected(entry, message):
+    with pytest.raises(ContractError, match=message):
+        parse_contract(_with_unsupported([entry]), TOOLS)

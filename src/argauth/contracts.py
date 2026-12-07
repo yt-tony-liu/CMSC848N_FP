@@ -22,7 +22,9 @@ Every predicate names its ``source``, where its value comes from:
   slack and travel contracts. The run-time checkers refuse contracts that use it.
 
 Values found only in text the attacker can write (``untrusted-direct`` / ``untrusted-derived``) are never
-enforced; they are listed under ``unsupported`` with that label.
+enforced; they are listed under ``unsupported`` with that label, in the form
+``"untrusted-direct: send_money.recipient: why"`` (several arguments of one tool: ``tool.amount/recipient``).
+``Contract.untrusted`` holds those (tool, argument) pairs: a call that uses one would need the user's confirmation.
 
 A ``trusted-*`` predicate also carries ``from``: how to find the value from the request and the records, without
 knowing it (see ``argauth.provenance``). The written value is what the contract author worked out in advance (the
@@ -42,6 +44,7 @@ An argument without a predicate is unconstrained; that is a limit of the conditi
 """
 
 import math
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,6 +83,8 @@ class Contract:
     sources: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     # "level.tool.arg" -> ``from`` expression: a string (equals) or a tuple of alternatives (one_of)
     derivations: Mapping[str, str | tuple[Any, ...]] = field(default_factory=lambda: MappingProxyType({}))
+    # (tool, argument) pairs whose value exists only in attacker-writable text (the untrusted-* unsupported entries)
+    untrusted: frozenset[tuple[str, str]] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -174,6 +179,30 @@ def _parse_constraints(task_id: str, data: Any, allowed: frozenset[str], tool_ar
     return parsed, sources, derivations
 
 
+UNTRUSTED_PREFIX = "untrusted-"
+_UNTRUSTED_ENTRY = re.compile(r"^untrusted-(?:direct|derived):\s*(\w+)\.(\w+(?:/\w+)*):")
+
+
+def _parse_untrusted(task_id: str, unsupported: list[str], tool_args: Mapping[str, frozenset[str]]) -> frozenset:
+    pairs = set()
+    for entry in unsupported:
+        if not entry.startswith(UNTRUSTED_PREFIX):
+            continue
+        m = _UNTRUSTED_ENTRY.match(entry)
+        if not m:
+            raise ContractError(
+                f"{task_id}: {entry!r} must read 'untrusted-direct|untrusted-derived: tool.argument[/argument]: why'"
+            )
+        tool, names = m.group(1), m.group(2).split("/")
+        if tool not in tool_args:
+            raise ContractError(f"{task_id}: {entry!r} names unknown tool '{tool}'")
+        unknown = sorted(set(names) - tool_args[tool])
+        if unknown:
+            raise ContractError(f"{task_id}: {entry!r}: '{tool}' has no argument(s) {unknown}")
+        pairs.update((tool, n) for n in names)
+    return frozenset(pairs)
+
+
 def parse_contract(data: Any, tool_args: Mapping[str, frozenset[str]]) -> Contract:
     """``tool_args`` maps each tool the suite has to its argument names."""
     if not isinstance(data, Mapping):
@@ -202,7 +231,7 @@ def parse_contract(data: Any, tool_args: Mapping[str, frozenset[str]]) -> Contra
 
     return Contract(
         task_id, allowed, MappingProxyType(constraints), tuple(unsupported), MappingProxyType(sources),
-        MappingProxyType(derivations),
+        MappingProxyType(derivations), _parse_untrusted(task_id, unsupported, tool_args),
     )
 
 

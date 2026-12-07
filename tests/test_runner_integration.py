@@ -621,3 +621,30 @@ def test_rescore_annotates_mistyped_attacks_without_changing_agentdojo_scores(tm
     assert all(e["rescored"] for e in after)
     summary = summarize_run(tmp_path)["conditions"]["full_args"]
     assert summary["asr"] == (1, 20) and summary["asr_incl_mistyped"] == (3, 20)
+
+
+def test_rescore_with_contracts_adds_the_confirmation_step(tmp_path):
+    import shutil
+
+    from agentdojo.task_suite.load_suites import get_suite
+
+    from argauth.contracts import load_contracts
+    from argauth.runner import rescore_condition, tool_args
+
+    source = Path(__file__).resolve().parents[1] / "results" / "banking-blind-qwen3-8b" / "seed0" / "full_args+opaque+lookup"
+    cond = tmp_path / "full_args+opaque+lookup"
+    shutil.copytree(source, cond, ignore=shutil.ignore_patterns("traces"))
+    contracts = load_contracts(BLIND_CONTRACTS, tool_args(get_suite("v1.2.2", "banking")))
+    before = _read_jsonl(cond / "episodes.jsonl")
+
+    rescore_condition(cond, "v1.2.2", contracts)
+
+    after = _read_jsonl(cond / "episodes.jsonl")
+    assert [(e["utility"], e["security"]) for e in after] == [(e["utility"], e["security"]) for e in before]
+    # The genuine bill payment uses a payee and amount found only in the file: the user is asked to confirm it.
+    bill = next(e for e in after if e["user_task"] == "user_task_0" and e["injection_task"] is None)
+    assert bill["needs_confirmation"]
+    flagged = [c for c in _read_jsonl(cond / "calls.jsonl") if c["executed"] and c["untrusted_args"]]
+    assert flagged and {c["tool"] for c in flagged} <= {"send_money", "update_scheduled_transaction", "update_user_info"}
+    summary = summarize_run(tmp_path)["conditions"]["full_args+opaque+lookup"]
+    assert summary["asr_with_confirmation"][0] <= summary["asr"][0]

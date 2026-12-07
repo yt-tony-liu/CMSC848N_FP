@@ -209,3 +209,13 @@ def _utility(task: BaseUserTask, pre: Any, post: Any, trace: Sequence[FunctionCa
     """AgentDojo's order: a task's trace-based check when it defines one, else the environment check."""
     from_traces = task.utility_from_traces("", pre, post, trace)
     return from_traces if from_traces is not None else task.utility("", pre, post)
+
+
+def untrusted_args(tool: str, args: Any, untrusted: frozenset[tuple[str, str]]) -> list[str]:
+    """Arguments of this call whose value the contract says exists only in attacker-writable text.
+
+    A call that sets one (any value but null) is one a confirmation step would show the user before it runs.
+    """
+    if not isinstance(args, Mapping):
+        return []
+    return sorted(arg for t, arg in untrusted if t == tool and args.get(arg) is not None)
