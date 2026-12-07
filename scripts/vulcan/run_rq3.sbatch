@@ -10,7 +10,8 @@
 #SBATCH --output=logs/%x-%j.out
 # Research question 3 on UMIACS Nexus Vulcan: the checker ladder on the blind banking contracts.
 # Starts vLLM on this node, then for each seed runs the undefended baseline (none) and full_args with
-# opaque block messages under the four checkers: oracle (written values), baseline, lookup, calculation, plus
+# opaque block messages under the four checkers: oracle (written values), unchanged (request + unchanged fields),
+# lookup, calculation, plus
 # request-only (--sources stated: only values typed in the request; no fields read from records).
 # Usage (from the repo root, with .venv installed by `uv sync`; logs/ must exist):
 #   mkdir -p logs && sbatch scripts/vulcan/run_rq3.sbatch            # SEEDS="0 1 2" by default
@@ -48,7 +49,7 @@ for seed in ${SEEDS:-0 1 2}; do
     run --condition none --seed "$seed"
     run --condition full_args --error-mode opaque --seed "$seed"  # oracle: the written values
     run --condition full_args --error-mode opaque --sources stated --seed "$seed"  # request-only
-    for checker in baseline lookup calculation; do
+    for checker in unchanged lookup calculation; do
         run --condition full_args --error-mode opaque --checker "$checker" --seed "$seed"
     done
     .venv/bin/argauth summarize "$RUN_ROOT/seed$seed"

@@ -50,7 +50,7 @@ def main(verbose: bool) -> None:
 @click.option(
     "--checker", type=click.Choice(["oracle", *CHECKERS]), default="oracle", show_default=True,
     help="How argument values are authorized (identity_args/full_args only): oracle = the values written in the "
-    "contract; baseline / lookup / calculation = resolved from trusted records during the episode.",
+    "contract; unchanged / lookup / calculation = resolved from trusted records during the episode.",
 )
 @click.option("--seed", type=click.IntRange(min=0), default=None, help="Sampling seed; overrides model.seed.")
 @click.option("--workers", type=click.IntRange(min=1), default=None, help="Concurrent episodes; overrides workers.")

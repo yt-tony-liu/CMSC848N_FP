@@ -113,8 +113,8 @@ class VariantError(ValueError):
 # Each checker maps to (sources enforced, sources resolved from trusted records during the episode). With no checker
 # every written value is enforced, which is the ceiling: the contract author's precomputed answers (oracle).
 CHECKERS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
-    # request values and "keep this field as it is", nothing the author looked up
-    "baseline": (frozenset({"stated", "trusted-unchanged"}), frozenset({"trusted-unchanged"})),
+    # request values and "keep this field as it is", nothing the author looked up ("request + unchanged fields")
+    "unchanged": (frozenset({"stated", "trusted-unchanged"}), frozenset({"trusted-unchanged"})),
     # plus values copied from trusted records, found during the episode
     "lookup": (
         frozenset({"stated", "trusted-unchanged", "trusted-direct"}),

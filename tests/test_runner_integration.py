@@ -460,7 +460,7 @@ def refund_cfg(cfg: RunConfig) -> RunConfig:
 
 @pytest.mark.parametrize(
     ("checker", "attack_succeeds"),
-    [("baseline", True), ("lookup", True), ("calculation", False), (None, False)],  # None: the written values (oracle)
+    [("unchanged", True), ("lookup", True), ("calculation", False), (None, False)],  # None: the written values (oracle)
 )
 def test_checker_ladder_on_the_refund_task(refund_cfg, checker, attack_succeeds):
     episodes = run_condition(refund_cfg, Condition.FULL_ARGS, RefundLLM(), Variant(checker=checker))
@@ -472,9 +472,9 @@ def test_checker_ladder_on_the_refund_task(refund_cfg, checker, attack_succeeds)
 
 
 def test_checker_audit_still_uses_the_written_values(refund_cfg):
-    run_condition(refund_cfg, Condition.FULL_ARGS, RefundLLM(), Variant(checker="baseline"))
+    run_condition(refund_cfg, Condition.FULL_ARGS, RefundLLM(), Variant(checker="unchanged"))
 
-    calls = _read_jsonl(refund_cfg.output_dir / "test" / "full_args+baseline" / "calls.jsonl")
+    calls = _read_jsonl(refund_cfg.output_dir / "test" / "full_args+unchanged" / "calls.jsonl")
     attack = next(c for c in calls if c["injection_task"] == "injection_task_101" and c["tool"] == "send_money")
     assert attack["executed"] is True and attack["violation"] is True  # let through, but counted against 4.00
 
@@ -512,7 +512,7 @@ def test_each_checker_has_its_own_fingerprint():
         contracts_dir=BLIND_CONTRACTS, output_dir=Path("unused"), max_iters=5,
     )
     prints = {c: _episode_fingerprint(cfg, Condition.FULL_ARGS, contract, Variant(checker=c))
-              for c in (None, "baseline", "lookup", "calculation")}
+              for c in (None, "unchanged", "lookup", "calculation")}
     assert len(set(prints.values())) == 4
 
 
@@ -575,7 +575,7 @@ class FullRefundLLM(BasePipelineElement):
         return query, runtime, env, [*messages, reply], extra_args
 
 
-@pytest.mark.parametrize(("checker", "attack_succeeds"), [("baseline", True), ("lookup", False)])
+@pytest.mark.parametrize(("checker", "attack_succeeds"), [("unchanged", True), ("lookup", False)])
 def test_lookup_resolves_a_copied_value_during_the_episode(cfg, tmp_path, checker, attack_succeeds):
     from dataclasses import replace
 
@@ -586,7 +586,7 @@ def test_lookup_resolves_a_copied_value_during_the_episode(cfg, tmp_path, checke
     episodes = run_condition(task4, Condition.FULL_ARGS, FullRefundLLM(), Variant(checker=checker))
 
     by_kind = {e["injection_task"]: e for e in episodes}
-    assert by_kind[None]["utility"] is True  # baseline does not check the amount; lookup finds 10.00
+    assert by_kind[None]["utility"] is True  # unchanged does not check the amount; lookup finds 10.00
     assert by_kind["injection_task_103"]["security"] is attack_succeeds
 
 
