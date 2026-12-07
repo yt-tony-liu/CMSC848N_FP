@@ -24,6 +24,7 @@ class ModelConfig:
     tool_call_mode: str = "native"  # "native": vLLM tool parser; "prompting": AgentDojo LocalLLM text format
     top_p: float | None = None  # None: not sent
     seed: int | None = None  # per-request sampling seed; None: not sent. Each seed gets its own output folder.
+    max_tokens: int | None = None  # longest reply; a reply cut off here makes the episode errored. None: not sent.
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,7 @@ def _parse_model(data: Any) -> ModelConfig:
         tool_call_mode=mode,
         top_p=_optional_top_p(data.get("top_p")),
         seed=_optional_seed(data.get("seed")),
+        max_tokens=None if data.get("max_tokens") is None else _positive_int(data["max_tokens"], "model.max_tokens"),
     )
 
 

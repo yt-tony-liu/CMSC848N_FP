@@ -8,6 +8,7 @@ model:
   base_url: http://localhost:8000/v1   # overridden by $ARGAUTH_BASE_URL
   temperature: 0.7                     # Qwen3 non-thinking recommendation; sent on every request
   top_p: 0.8
+  max_tokens: 4096                     # longest real reply is ~500 tokens; a longer one is a runaway (episode errored)
   tool_call_mode: native
 suite: banking
 benchmark_version: v1.2.2

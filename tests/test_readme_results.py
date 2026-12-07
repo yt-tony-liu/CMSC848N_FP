@@ -45,3 +45,32 @@ def test_pilot_outcomes_table_matches_raw_results():
         ]
         assert cells[2:7] == expected, cond
         assert cells[7] == f"[results/pilot-qwen3-8b/{cond}/](results/pilot-qwen3-8b/{cond}/)", cond  # row links its raw folder
+
+
+# --- research question 3: the checker ladder on the blind banking contracts, three seeds pooled ---
+
+BLIND = ROOT / "results" / "banking-blind-qwen3-8b"
+RQ3_METRICS = ("asr", "asr_incl_mistyped", "clean_utility", "utility_under_attack")
+
+
+def _rate(m: dict) -> str:
+    k = round(m["estimate"] * m["n"])
+    low, high = m["ci"]
+    return f"{k}/{m['n']}: {m['estimate'] * 100:.1f} [{low * 100:.1f}, {high * 100:.1f}]"
+
+
+def test_rq3_outcomes_table_matches_raw_results():
+    import json
+
+    stats = json.loads((BLIND / "stats.json").read_text())["conditions"]
+    blocked = {}
+    for seed in sorted(BLIND.glob("seed*")):
+        for cond, m in summarize_run(seed)["conditions"].items():
+            blocked[cond] = blocked.get(cond, 0) + m["blocked_calls"]
+
+    rows = _table("| step | condition | attack success |")
+    assert len(rows) == 5
+    for cells in rows:
+        cond = cells[1]
+        expected = [_rate(stats[cond][metric]) for metric in RQ3_METRICS] + [str(blocked[cond])]
+        assert cells[2:7] == expected, cond

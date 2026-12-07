@@ -83,16 +83,17 @@ def _write_model(tmp_path: Path, model_extra: str) -> Path:
 def test_sampling_settings_are_optional(tmp_path: Path):
     cfg = load_config(_write_model(tmp_path, ""))
 
-    assert (cfg.model.top_p, cfg.model.seed) == (None, None)
+    assert (cfg.model.top_p, cfg.model.seed, cfg.model.max_tokens) == (None, None, None)
 
 
 def test_sampling_settings_are_parsed(tmp_path: Path):
-    cfg = load_config(_write_model(tmp_path, "  temperature: 0.7\n  top_p: 0.8\n  seed: 3\n"))
+    cfg = load_config(_write_model(tmp_path, "  temperature: 0.7\n  top_p: 0.8\n  seed: 3\n  max_tokens: 4096\n"))
 
-    assert (cfg.model.temperature, cfg.model.top_p, cfg.model.seed) == (0.7, 0.8, 3)
+    assert (cfg.model.temperature, cfg.model.top_p, cfg.model.seed, cfg.model.max_tokens) == (0.7, 0.8, 3, 4096)
 
 
-@pytest.mark.parametrize("extra", ["  seed: three\n", "  seed: -1\n", "  seed: true\n", "  top_p: 0\n", "  top_p: 1.5\n"])
+@pytest.mark.parametrize("extra", ["  seed: three\n", "  seed: -1\n", "  seed: true\n", "  top_p: 0\n", "  top_p: 1.5\n",
+                                   "  max_tokens: 0\n", "  max_tokens: many\n"])
 def test_invalid_sampling_settings_are_rejected(tmp_path: Path, extra: str):
     with pytest.raises(ConfigError):
         load_config(_write_model(tmp_path, extra))

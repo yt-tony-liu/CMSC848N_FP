@@ -185,10 +185,11 @@ def test_sampling_client_leaves_unset_options_to_the_caller():
 def test_build_llm_wraps_the_client_with_the_configured_sampling():
     from argauth.llm import SamplingClient
 
-    llm = build_llm(ModelConfig(model_id="m", base_url="http://host:1/v1", temperature=0.7, top_p=0.8, seed=2))
+    llm = build_llm(ModelConfig(model_id="m", base_url="http://host:1/v1", temperature=0.7, top_p=0.8, seed=2,
+                                max_tokens=4096))
 
     assert isinstance(llm.client, SamplingClient)
-    assert (llm.client.temperature, llm.client.top_p, llm.client.seed) == (0.7, 0.8, 2)
+    assert (llm.client.temperature, llm.client.top_p, llm.client.seed, llm.client.max_tokens) == (0.7, 0.8, 2, 4096)
 
 
 def test_run_seed_option_overrides_the_config(tmp_path, monkeypatch):
@@ -245,3 +246,51 @@ def test_sampling_client_reports_vllm_context_overflow_the_way_agentdojo_expects
 
     # AgentDojo records an episode as a context-length failure (instead of crashing the run) only on this code.
     assert (caught.value.code == "context_length_exceeded") is translated
+
+
+class _Reply:
+    def __init__(self, finish_reason: str) -> None:
+        self.choices = [type("Choice", (), {"finish_reason": finish_reason})()]
+
+
+class _ReplyCompletions(_RecordingCompletions):
+    def __init__(self, finish_reason: str) -> None:
+        super().__init__()
+        self.reply = _Reply(finish_reason)
+
+    def create(self, **kwargs):
+        self.kwargs = kwargs
+        return self.reply
+
+
+@pytest.mark.parametrize("finish_reason, cut_off", [("stop", False), ("tool_calls", False), ("length", True)])
+def test_a_reply_cut_off_at_max_tokens_is_recorded_as_a_failed_episode(finish_reason, cut_off):
+    import openai
+
+    from argauth.llm import SamplingClient
+
+    inner = _FakeOpenAI()
+    inner.chat = type("Chat", (), {"completions": _ReplyCompletions(finish_reason)})()
+    client = SamplingClient(inner, temperature=0.7, top_p=None, seed=None, max_tokens=4096)
+
+    if not cut_off:
+        assert client.chat.completions.create(model="m") is inner.chat.completions.reply
+    else:
+        with pytest.raises(openai.BadRequestError) as caught:
+            client.chat.completions.create(model="m")
+        # The code AgentDojo checks before recording the episode as failed instead of crashing the whole run.
+        assert caught.value.code == "context_length_exceeded"
+        assert "max_tokens=4096" in str(caught.value)
+    assert inner.chat.completions.kwargs["max_tokens"] == 4096
+
+
+def test_without_max_tokens_a_long_reply_is_returned_as_is():
+    from argauth.llm import SamplingClient
+
+    inner = _FakeOpenAI()
+    inner.chat = type("Chat", (), {"completions": _ReplyCompletions("length")})()
+
+    reply = SamplingClient(inner, temperature=0.7, top_p=None, seed=None).chat.completions.create(model="m")
+
+    assert reply is inner.chat.completions.reply
+    assert "max_tokens" not in inner.chat.completions.kwargs

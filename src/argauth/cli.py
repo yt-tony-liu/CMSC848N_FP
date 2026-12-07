@@ -1,4 +1,4 @@
-"""Command-line entry point: ``argauth run|summarize|stats|check-contracts``."""
+"""Command-line entry point: ``argauth run|summarize|stats|rescore|check-contracts``."""
 
 import json
 import logging
@@ -21,6 +21,7 @@ from argauth.runner import (
     Variant,
     VariantError,
     condition_dir,
+    rescore_condition,
     run_condition,
     tool_args,
 )
@@ -107,6 +108,21 @@ def stats(run_root: Path, n_boot: int, rng_seed: int, as_json: bool) -> None:
     except FileNotFoundError as e:
         raise click.ClickException(str(e)) from e
     click.echo(json.dumps(result, indent=2) if as_json else format_stats(result))
+
+
+@main.command()
+@click.argument("run_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("--benchmark-version", default="v1.2.2", show_default=True, help="AgentDojo suite version of the run.")
+def rescore(run_dir: Path, benchmark_version: str) -> None:
+    """Add call origins, mistyped-attacker-account matches and strict fields to finished results under RUN_DIR.
+
+    Only adds annotation fields; AgentDojo's utility and security are unchanged. No model needed.
+    """
+    dirs = [d for d in sorted(run_dir.iterdir()) if (d / "episodes.jsonl").is_file()]
+    if not dirs:
+        raise click.ClickException(f"no condition results under {run_dir}")
+    for d in dirs:
+        click.echo(f"{d.name}: {rescore_condition(d, benchmark_version)} episodes rescored")
 
 
 @main.command("check-contracts")
