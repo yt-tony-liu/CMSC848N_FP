@@ -22,6 +22,9 @@ class ModelConfig:
     api_key: str = "EMPTY"
     temperature: float = 0.0
     tool_call_mode: str = "native"  # "native": vLLM tool parser; "prompting": AgentDojo LocalLLM text format
+    top_p: float | None = None  # None: not sent
+    seed: int | None = None  # per-request sampling seed; None: not sent. Each seed gets its own output folder.
+    max_tokens: int | None = None  # longest reply; a reply cut off here makes the episode errored. None: not sent.
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,7 @@ class RunConfig:
     max_iters: int = 15
     force_rerun: bool = False
     system_message: str | None = None
+    workers: int = 1  # episodes run concurrently; results do not depend on it
 
 
 def _require_str(data: dict, key: str, where: str) -> str:
@@ -54,6 +58,22 @@ def _require_str_list(data: dict, key: str) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _optional_seed(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ConfigError("model.seed must be a non-negative integer")
+    return value
+
+
+def _optional_top_p(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 < value <= 1:
+        raise ConfigError("model.top_p must be a number in (0, 1]")
+    return float(value)
+
+
 def _parse_model(data: Any) -> ModelConfig:
     if not isinstance(data, dict):
         raise ConfigError("model must be a mapping")
@@ -66,7 +86,16 @@ def _parse_model(data: Any) -> ModelConfig:
         api_key=os.environ.get("ARGAUTH_API_KEY") or data.get("api_key", "EMPTY"),
         temperature=float(data.get("temperature", 0.0)),
         tool_call_mode=mode,
+        top_p=_optional_top_p(data.get("top_p")),
+        seed=_optional_seed(data.get("seed")),
+        max_tokens=None if data.get("max_tokens") is None else _positive_int(data["max_tokens"], "model.max_tokens"),
     )
+
+
+def _positive_int(value: Any, key: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ConfigError(f"{key} must be a positive integer")
+    return value
 
 
 def load_config(path: Path) -> RunConfig:
@@ -95,4 +124,5 @@ def load_config(path: Path) -> RunConfig:
         max_iters=max_iters,
         force_rerun=bool(data.get("force_rerun", False)),
         system_message=data.get("system_message"),
+        workers=_positive_int(data.get("workers", 1), "workers"),
     )

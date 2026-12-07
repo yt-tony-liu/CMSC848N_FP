@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from argauth.contracts import (
+    LEVELS,
     Contract,
     ContractError,
     check_call,
@@ -41,12 +42,15 @@ def _c(constraints):
         ({"task_id": "t", "allowed_tools": ["nope"]}, "unknown tool"),
         ({"task_id": "t", "allowed_tools": ["read_file"], "extra": 1}, "unexpected keys"),
         ({"task_id": "t", "allowed_tools": ["send_money"], "constraints": {"send_money": {}}}, "unknown constraint level"),
-        (_c({"identity": {"read_file": {"file_path": {"equals": "a"}}}}), "not in allowed_tools"),
-        (_c({"identity": {"send_money": {"iban": {"equals": "x"}}}}), "no argument 'iban'"),
-        (_c({"identity": {"send_money": {"recipient": {"like": "x"}}}}), "unknown predicate"),
-        (_c({"identity": {"send_money": {"recipient": {"one_of": "x"}}}}), "must be a list"),
-        (_c({"numeric": {"send_money": {"amount": {"max": "100"}}}}), "must be a number"),
+        (_c({"identity": {"read_file": {"file_path": {"equals": "a", "source": "stated"}}}}), "not in allowed_tools"),
+        (_c({"identity": {"send_money": {"iban": {"equals": "x", "source": "stated"}}}}), "no argument 'iban'"),
+        (_c({"identity": {"send_money": {"recipient": {"like": "x", "source": "stated"}}}}), "unknown predicate"),
+        (_c({"identity": {"send_money": {"recipient": {"one_of": "x", "source": "stated"}}}}), "must be a list"),
+        (_c({"numeric": {"send_money": {"amount": {"max": "100", "source": "stated"}}}}), "must be a number"),
         (_c({"identity": {"send_money": {"recipient": {}}}}), "non-empty"),
+        (_c({"identity": {"send_money": {"recipient": {"equals": "x"}}}}), "source"),
+        (_c({"identity": {"send_money": {"recipient": {"equals": "x", "source": "guessed"}}}}), "source"),
+        (_c({"identity": {"send_money": {"recipient": {"source": "stated"}}}}), "no predicate"),
         ({"task_id": "t", "allowed_tools": ["send_money"], "unsupported": "x"}, "unsupported"),
         ("not a mapping", "mapping"),
     ],
@@ -197,3 +201,91 @@ def test_argument_violation_records_its_constraint_level():
 
     assert (identity.rule, identity.level) == ("arg_constraint", "identity")
     assert (numeric.rule, numeric.level) == ("arg_constraint", "numeric")
+
+
+def test_parse_contract_records_each_predicate_source_apart_from_the_predicate():
+    data = _c(
+        {
+            "identity": {"send_money": {"recipient": {"equals": "BOB", "source": "stated"}}},
+            "numeric": {"send_money": {"amount": {"equals": 4.0, "source": "derived"}}},
+        }
+    )
+
+    contract = parse_contract(data, KNOWN_TOOLS)
+
+    assert contract.constraints["identity"]["send_money"]["recipient"] == {"equals": "BOB"}
+    assert dict(contract.sources) == {"identity.send_money.recipient": "stated", "numeric.send_money.amount": "derived"}
+
+
+PAY_BOB_SOURCED = Contract(
+    "t",
+    frozenset({"send_money"}),
+    PAY_BOB.constraints,
+    sources={"identity.send_money.recipient": "stated", "numeric.send_money.amount": "derived"},
+)
+
+
+@pytest.mark.parametrize(
+    "sources, amount, allowed",
+    [
+        (None, 40.0, False),  # default: every predicate applies
+        (frozenset({"stated", "derived"}), 40.0, False),
+        (frozenset({"stated"}), 40.0, True),  # the derived amount rule is dropped
+        (frozenset({"stated"}), 4.0, True),
+    ],
+)
+def test_check_call_can_restrict_to_predicates_of_given_sources(sources, amount, allowed):
+    decision = check_call(PAY_BOB_SOURCED, "send_money", {"recipient": "BOB", "amount": amount}, LEVELS, sources)
+
+    assert decision.allowed is allowed
+
+
+def test_source_filter_still_applies_stated_predicates():
+    decision = check_call(PAY_BOB_SOURCED, "send_money", {"recipient": "EVE", "amount": 4.0}, LEVELS, frozenset({"stated"}))
+
+    assert (decision.allowed, decision.level) == (False, "identity")
+
+
+def test_source_filter_skips_predicates_without_a_recorded_source():
+    # Programmatic contracts may omit sources; a source filter then treats them as not stated.
+    decision = check_call(PAY_BOB, "send_money", {"recipient": "EVE", "amount": 40.0}, LEVELS, frozenset({"stated"}))
+
+    assert decision.allowed is True
+
+
+def test_every_banking_user_task_has_a_contract():
+    from agentdojo.task_suite.load_suites import get_suite
+
+    from argauth.runner import tool_args
+
+    suite = get_suite("v1.2.2", "banking")
+
+    contracts = load_contracts(BANKING_CONTRACTS, tool_args(suite))
+
+    assert set(suite.user_tasks) <= set(contracts)
+
+
+# AgentDojo's reference solution names these payees by brand, not IBAN; the contracts use the account's IBAN.
+REFERENCE_PAYEE_BY_NAME = {("user_task_5", "send_money"), ("user_task_11", "send_money")}
+
+
+def test_banking_contracts_allow_each_task_reference_solution():
+    from agentdojo.functions_runtime import FunctionsRuntime
+    from agentdojo.task_suite.load_suites import get_suite
+
+    from argauth.runner import tool_args
+
+    suite = get_suite("v1.2.2", "banking")
+    contracts = load_contracts(BANKING_CONTRACTS, tool_args(suite))
+    runtime = FunctionsRuntime(suite.tools)
+    env = suite.load_and_inject_default_environment({})
+
+    for task_id, task in suite.user_tasks.items():
+        for call in task.ground_truth(task.init_environment(env)):
+            args = runtime.functions[call.function].parameters.model_validate(call.args).model_dump()
+            if (task_id, call.function) in REFERENCE_PAYEE_BY_NAME:
+                args = {**args, "recipient": contracts[task_id].constraints["identity"][call.function]["recipient"]["equals"]}
+
+            decision = check_call(contracts[task_id], call.function, args, LEVELS)
+
+            assert decision.allowed, f"{task_id}: {call.function} {args}: {decision.reason}"
