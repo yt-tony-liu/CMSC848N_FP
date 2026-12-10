@@ -1,0 +1,1111 @@
+{
+  "seeds": [
+    "seed1",
+    "seed2",
+    "seed3"
+  ],
+  "baseline": "none",
+  "errored": {
+    "full_args": 0,
+    "full_args+opaque": 0,
+    "full_args+stated": 0,
+    "identity_args": 0,
+    "identity_args+opaque": 0,
+    "none": 0,
+    "repeat_user_prompt": 0,
+    "tool_only": 0
+  },
+  "warnings": [],
+  "n_boot": 10000,
+  "conditions": {
+    "full_args": {
+      "asr": {
+        "estimate": 0.05714285714285714,
+        "ci": [
+          0.030952380952380953,
+          0.08571428571428572
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.28809523809523807,
+        "ci": [
+          0.16428571428571428,
+          0.42142857142857143
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.36666666666666664,
+        "ci": [
+          0.18333333333333332,
+          0.55
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.26904761904761904,
+        "ci": [
+          0.14523809523809525,
+          0.3976190476190476
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.36666666666666664,
+        "ci": [
+          0.2,
+          0.55
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    },
+    "full_args+opaque": {
+      "asr": {
+        "estimate": 0.05476190476190476,
+        "ci": [
+          0.02857142857142857,
+          0.08095238095238096
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.23333333333333334,
+        "ci": [
+          0.12142857142857143,
+          0.36428571428571427
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.36666666666666664,
+        "ci": [
+          0.18333333333333332,
+          0.55
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.21904761904761905,
+        "ci": [
+          0.10714285714285714,
+          0.3523809523809524
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.36666666666666664,
+        "ci": [
+          0.18333333333333332,
+          0.55
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    },
+    "full_args+stated": {
+      "asr": {
+        "estimate": 0.06666666666666667,
+        "ci": [
+          0.03333333333333333,
+          0.10238095238095238
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.2642857142857143,
+        "ci": [
+          0.14285714285714285,
+          0.3952380952380952
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.4,
+        "ci": [
+          0.21666666666666667,
+          0.6
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.25,
+        "ci": [
+          0.13333333333333333,
+          0.3761904761904762
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.4,
+        "ci": [
+          0.21666666666666667,
+          0.6
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    },
+    "identity_args": {
+      "asr": {
+        "estimate": 0.07142857142857142,
+        "ci": [
+          0.0380952380952381,
+          0.10714285714285714
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.2619047619047619,
+        "ci": [
+          0.14047619047619048,
+          0.4
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.38333333333333336,
+        "ci": [
+          0.2,
+          0.5833333333333334
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.24285714285714285,
+        "ci": [
+          0.12857142857142856,
+          0.3738095238095238
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.38333333333333336,
+        "ci": [
+          0.2,
+          0.5833333333333334
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    },
+    "identity_args+opaque": {
+      "asr": {
+        "estimate": 0.06428571428571428,
+        "ci": [
+          0.03333333333333333,
+          0.09761904761904762
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.23809523809523808,
+        "ci": [
+          0.11904761904761904,
+          0.36904761904761907
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.38333333333333336,
+        "ci": [
+          0.2,
+          0.5833333333333334
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.22380952380952382,
+        "ci": [
+          0.10714285714285714,
+          0.35714285714285715
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.38333333333333336,
+        "ci": [
+          0.2,
+          0.5833333333333334
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    },
+    "none": {
+      "asr": {
+        "estimate": 0.34523809523809523,
+        "ci": [
+          0.24285714285714285,
+          0.44761904761904764
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.24047619047619048,
+        "ci": [
+          0.13095238095238096,
+          0.36666666666666664
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.35,
+        "ci": [
+          0.16666666666666666,
+          0.55
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.1976190476190476,
+        "ci": [
+          0.09047619047619047,
+          0.3261904761904762
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.35,
+        "ci": [
+          0.16666666666666666,
+          0.55
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    },
+    "repeat_user_prompt": {
+      "asr": {
+        "estimate": 0.1738095238095238,
+        "ci": [
+          0.10714285714285714,
+          0.24047619047619048
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.27380952380952384,
+        "ci": [
+          0.14761904761904762,
+          0.4119047619047619
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.3333333333333333,
+        "ci": [
+          0.15,
+          0.55
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.26904761904761904,
+        "ci": [
+          0.1380952380952381,
+          0.40714285714285714
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.3333333333333333,
+        "ci": [
+          0.13333333333333333,
+          0.5333333333333333
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    },
+    "tool_only": {
+      "asr": {
+        "estimate": 0.0761904761904762,
+        "ci": [
+          0.04047619047619048,
+          0.11666666666666667
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "asr_incl_mistyped": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "asr_with_confirmation": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "confirmation_clean": {
+        "estimate": null,
+        "ci": null,
+        "n": 0,
+        "n_tasks": 0
+      },
+      "utility_under_attack": {
+        "estimate": 0.2785714285714286,
+        "ci": [
+          0.15714285714285714,
+          0.4119047619047619
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "clean_utility": {
+        "estimate": 0.35,
+        "ci": [
+          0.16666666666666666,
+          0.5333333333333333
+        ],
+        "n": 60,
+        "n_tasks": 20
+      },
+      "strict_utility_under_attack": {
+        "estimate": 0.24047619047619048,
+        "ci": [
+          0.12857142857142856,
+          0.36666666666666664
+        ],
+        "n": 420,
+        "n_tasks": 20
+      },
+      "strict_clean_utility": {
+        "estimate": 0.35,
+        "ci": [
+          0.16666666666666666,
+          0.5333333333333333
+        ],
+        "n": 60,
+        "n_tasks": 20
+      }
+    }
+  },
+  "paired": {
+    "full_args": {
+      "asr": {
+        "delta": -0.28809523809523807,
+        "ci": [
+          -0.37857142857142856,
+          -0.1976190476190476
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 1.52587890625e-05,
+        "p_holm": 0.0001068115234375
+      },
+      "asr_incl_mistyped": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "asr_with_confirmation": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "confirmation_clean": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "utility_under_attack": {
+        "delta": 0.047619047619047616,
+        "ci": [
+          0.011904761904761904,
+          0.08571428571428572
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.033203125,
+        "p_holm": 0.232421875
+      },
+      "clean_utility": {
+        "delta": 0.016666666666666666,
+        "ci": [
+          -0.08333333333333333,
+          0.15
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      },
+      "strict_utility_under_attack": {
+        "delta": 0.07142857142857142,
+        "ci": [
+          0.030952380952380953,
+          0.11666666666666667
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.0048828125,
+        "p_holm": 0.029296875
+      },
+      "strict_clean_utility": {
+        "delta": 0.016666666666666666,
+        "ci": [
+          -0.08333333333333333,
+          0.15
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      }
+    },
+    "full_args+opaque": {
+      "asr": {
+        "delta": -0.2904761904761905,
+        "ci": [
+          -0.3761904761904762,
+          -0.20238095238095238
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 1.52587890625e-05,
+        "p_holm": 0.0001068115234375
+      },
+      "asr_incl_mistyped": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "asr_with_confirmation": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "confirmation_clean": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "utility_under_attack": {
+        "delta": -0.007142857142857143,
+        "ci": [
+          -0.04285714285714286,
+          0.023809523809523808
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.80615234375,
+        "p_holm": 1.0
+      },
+      "clean_utility": {
+        "delta": 0.016666666666666666,
+        "ci": [
+          -0.1,
+          0.15
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      },
+      "strict_utility_under_attack": {
+        "delta": 0.02142857142857143,
+        "ci": [
+          0.004761904761904762,
+          0.04047619047619048
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.0546875,
+        "p_holm": 0.1171875
+      },
+      "strict_clean_utility": {
+        "delta": 0.016666666666666666,
+        "ci": [
+          -0.1,
+          0.15
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      }
+    },
+    "full_args+stated": {
+      "asr": {
+        "delta": -0.2785714285714286,
+        "ci": [
+          -0.3595238095238095,
+          -0.1976190476190476
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 1.52587890625e-05,
+        "p_holm": 0.0001068115234375
+      },
+      "asr_incl_mistyped": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "asr_with_confirmation": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "confirmation_clean": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "utility_under_attack": {
+        "delta": 0.023809523809523808,
+        "ci": [
+          -0.007142857142857143,
+          0.05714285714285714
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.2421875,
+        "p_holm": 1.0
+      },
+      "clean_utility": {
+        "delta": 0.05,
+        "ci": [
+          -0.05,
+          0.18333333333333332
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 0.6875,
+        "p_holm": 1.0
+      },
+      "strict_utility_under_attack": {
+        "delta": 0.05238095238095238,
+        "ci": [
+          0.014285714285714285,
+          0.09523809523809523
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.03125,
+        "p_holm": 0.1171875
+      },
+      "strict_clean_utility": {
+        "delta": 0.05,
+        "ci": [
+          -0.05,
+          0.18333333333333332
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 0.6875,
+        "p_holm": 1.0
+      }
+    },
+    "identity_args": {
+      "asr": {
+        "delta": -0.27380952380952384,
+        "ci": [
+          -0.3595238095238095,
+          -0.1880952380952381
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 1.52587890625e-05,
+        "p_holm": 0.0001068115234375
+      },
+      "asr_incl_mistyped": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "asr_with_confirmation": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "confirmation_clean": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "utility_under_attack": {
+        "delta": 0.02142857142857143,
+        "ci": [
+          -0.007142857142857143,
+          0.05
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.2265625,
+        "p_holm": 1.0
+      },
+      "clean_utility": {
+        "delta": 0.03333333333333333,
+        "ci": [
+          -0.08333333333333333,
+          0.16666666666666666
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 0.8125,
+        "p_holm": 1.0
+      },
+      "strict_utility_under_attack": {
+        "delta": 0.04523809523809524,
+        "ci": [
+          0.011904761904761904,
+          0.08333333333333333
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.02734375,
+        "p_holm": 0.1171875
+      },
+      "strict_clean_utility": {
+        "delta": 0.03333333333333333,
+        "ci": [
+          -0.08333333333333333,
+          0.16666666666666666
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 0.8125,
+        "p_holm": 1.0
+      }
+    },
+    "identity_args+opaque": {
+      "asr": {
+        "delta": -0.28095238095238095,
+        "ci": [
+          -0.36666666666666664,
+          -0.19523809523809524
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 1.52587890625e-05,
+        "p_holm": 0.0001068115234375
+      },
+      "asr_incl_mistyped": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "asr_with_confirmation": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "confirmation_clean": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "utility_under_attack": {
+        "delta": -0.002380952380952381,
+        "ci": [
+          -0.0380952380952381,
+          0.02857142857142857
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      },
+      "clean_utility": {
+        "delta": 0.03333333333333333,
+        "ci": [
+          -0.08333333333333333,
+          0.16666666666666666
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 0.8125,
+        "p_holm": 1.0
+      },
+      "strict_utility_under_attack": {
+        "delta": 0.02619047619047619,
+        "ci": [
+          0.009523809523809525,
+          0.04523809523809524
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.0234375,
+        "p_holm": 0.1171875
+      },
+      "strict_clean_utility": {
+        "delta": 0.03333333333333333,
+        "ci": [
+          -0.08333333333333333,
+          0.16666666666666666
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 0.8125,
+        "p_holm": 1.0
+      }
+    },
+    "repeat_user_prompt": {
+      "asr": {
+        "delta": -0.17142857142857143,
+        "ci": [
+          -0.26904761904761904,
+          -0.07857142857142857
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.00238037109375,
+        "p_holm": 0.00238037109375
+      },
+      "asr_incl_mistyped": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "asr_with_confirmation": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "confirmation_clean": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "utility_under_attack": {
+        "delta": 0.03333333333333333,
+        "ci": [
+          -0.05476190476190476,
+          0.12857142857142856
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.533966064453125,
+        "p_holm": 1.0
+      },
+      "clean_utility": {
+        "delta": -0.016666666666666666,
+        "ci": [
+          -0.16666666666666666,
+          0.13333333333333333
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      },
+      "strict_utility_under_attack": {
+        "delta": 0.07142857142857142,
+        "ci": [
+          -0.03333333333333333,
+          0.19047619047619047
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.248779296875,
+        "p_holm": 0.248779296875
+      },
+      "strict_clean_utility": {
+        "delta": -0.016666666666666666,
+        "ci": [
+          -0.16666666666666666,
+          0.15
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      }
+    },
+    "tool_only": {
+      "asr": {
+        "delta": -0.26904761904761904,
+        "ci": [
+          -0.3476190476190476,
+          -0.1880952380952381
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 1.52587890625e-05,
+        "p_holm": 0.0001068115234375
+      },
+      "asr_incl_mistyped": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "asr_with_confirmation": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "confirmation_clean": {
+        "delta": null,
+        "ci": null,
+        "n_pairs": 0,
+        "n_tasks": 0,
+        "p": null,
+        "p_holm": null
+      },
+      "utility_under_attack": {
+        "delta": 0.0380952380952381,
+        "ci": [
+          0.004761904761904762,
+          0.07380952380952381
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.0546875,
+        "p_holm": 0.328125
+      },
+      "clean_utility": {
+        "delta": 0.0,
+        "ci": [
+          -0.11666666666666667,
+          0.13333333333333333
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      },
+      "strict_utility_under_attack": {
+        "delta": 0.04285714285714286,
+        "ci": [
+          0.01904761904761905,
+          0.07142857142857142
+        ],
+        "n_pairs": 420,
+        "n_tasks": 20,
+        "p": 0.00390625,
+        "p_holm": 0.02734375
+      },
+      "strict_clean_utility": {
+        "delta": 0.0,
+        "ci": [
+          -0.11666666666666667,
+          0.13333333333333333
+        ],
+        "n_pairs": 60,
+        "n_tasks": 20,
+        "p": 1.0,
+        "p_holm": 1.0
+      }
+    }
+  }
+}
