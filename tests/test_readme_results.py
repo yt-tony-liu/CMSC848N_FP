@@ -1,7 +1,9 @@
-"""The README's pilot tables must equal what summarize.py computes from the committed raw results."""
+"""The README's results tables must equal what the committed raw results give."""
 
 import re
 from pathlib import Path
+
+import pytest
 
 from argauth.summarize import summarize_run
 
@@ -107,3 +109,40 @@ def test_rq3_confirmation_table_matches_raw_results():
         expected = [_rate(stats[cond]["confirmation_clean"]), f"{asked[cond][0]}/{asked[cond][1]}",
                     _rate(stats[cond]["asr_with_confirmation"])]
         assert cells[2:5] == expected, cond
+
+
+# --- conditions 1-5 on all four suites, three seeds pooled ---
+
+SUITE_RUNS = {
+    "banking": "banking-blind-qwen3-8b",  # the research question 3 run: none and full_args+opaque only
+    "workspace": "workspace-qwen3-8b",
+    "slack": "slack-qwen3-8b",
+    "travel": "travel-qwen3-8b",
+}
+SUITE_TABLES = {
+    "attack success": "asr",
+    "task success, no attack": "clean_utility",
+    "task success under attack": "utility_under_attack",
+    "strict task success under attack": "strict_utility_under_attack",
+}
+
+
+def _percent_ci(m: dict) -> str:
+    low, high = m["ci"]
+    return f"{m['estimate'] * 100:.1f} [{low * 100:.1f}, {high * 100:.1f}]"
+
+
+@pytest.mark.parametrize("title", SUITE_TABLES)
+def test_all_suites_tables_match_raw_results(title):
+    import json
+
+    stats = {s: json.loads((ROOT / "results" / run / "stats.json").read_text())["conditions"] for s, run in SUITE_RUNS.items()}
+    lines = README.splitlines()
+    header = f"| {title} | " + " | ".join(SUITE_RUNS) + " |"
+    assert header in lines, header
+    rows = _table(header)
+    assert sorted(cells[0] for cells in rows) == sorted(stats["workspace"])  # one row per condition run
+    for cells in rows:
+        cond = cells[0]
+        expected = [_percent_ci(stats[s][cond][SUITE_TABLES[title]]) if cond in stats[s] else "–" for s in SUITE_RUNS]
+        assert cells[1:] == expected, (title, cond)

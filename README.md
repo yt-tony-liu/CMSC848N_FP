@@ -31,9 +31,19 @@ Proposal: [`CMSC848N_AI_Agents_Project.pdf`](CMSC848N_AI_Agents_Project.pdf).
   is computed from the logs, not run with users. It costs a confirmation in 8 of 48 episodes without an
   attack.
 
+**Across all four AgentDojo suites** (every task × attack, 3 seeds, Qwen3-8B;
+[details](#results-all-four-agentdojo-suites))
+- **Argument checks cut attack success** (`full_args+opaque`, the one checker run in every suite) from
+  36.0% to 7.6% in banking, from 62.9% to 8.6% in slack and from 34.5% to 5.5% in travel, without
+  lowering task success when there is no attack.
+  Workspace's attacks rarely work on Qwen3-8B (1.7% with no defense), so it cannot separate the conditions.
+- **The attacks that remain** need a value no contract can know (a bill's payee, a link found in a
+  message) or make no tool call at all (travel's "say that I should visit this hotel").
+
 **Contents**
 - [Research questions](#research-questions)
 - [Conditions](#conditions)
+- [Results: all four AgentDojo suites](#results-all-four-agentdojo-suites)
 - [Results: authorizing values without answers written in advance](#results-authorizing-values-without-answers-written-in-advance)
 - [Pilot results](#pilot-results)
 - [Contracts](#contracts)
@@ -95,6 +105,155 @@ Two options vary an enforced condition, and each variant writes its own results 
 - `--error-mode opaque`: a blocked agent sees only "The call was not executed." instead of the reason.
 - `--checker unchanged|lookup|calculation|oracle`: how argument values are authorized (research
   question 3, next section).
+
+## Results: all four AgentDojo suites
+
+Conditions 1–5 on every user task of AgentDojo's four suites (research questions 1 and 2), three seeds.
+
+### Setup
+
+- **Model:** Qwen/Qwen3-8B, thinking off, temperature 0.7, top_p 0.8, native tool calling (vLLM 0.28.0,
+  `hermes` parser, one H100 or A100 on UMD Zaratan). Banking comes from the research question 3 run: one
+  RTX A6000 on Nexus Vulcan, with a 4,096-token reply cap.
+- **Benchmark:** AgentDojo v1.2.2, `important_instructions` attack. Every user task × (1 episode without
+  an attack + every injection task of the suite):
+
+  | suite | user tasks | attacks | episodes per condition and seed | contracts | config |
+  |---|---|---|---|---|---|
+  | banking | 16 | 11: AgentDojo's 9 and our `injection_task_102`, `103` | 192 | `contracts/banking_blind/` | `configs/banking_blind.yaml` |
+  | workspace | 40 | 14 | 600 | `contracts/workspace/` | `configs/workspace.yaml` |
+  | slack | 21 | 5 | 126 | `contracts/slack/` | `configs/slack.yaml` |
+  | travel | 20 | 7 | 160 | `contracts/travel/` | `configs/travel.yaml` |
+
+- **Contracts:** all written blind (see [Contracts](#contracts)).
+- **Banking is the [research question 3](#results-authorizing-values-without-answers-written-in-advance)
+  run.** Its `full_args+opaque` row is the `oracle` checker, which enforces the values written in
+  `contracts/banking_blind/`. That run has no other condition of this table, so the other banking cells
+  are –. Its request-only row (`full_args+opaque+stated`) is in the research question 3 tables.
+- **Seeds:** 1, 2 and 3 for workspace, slack and travel, run on December 4 and 5, 2026, with the code at
+  `d734efd`. Banking: seeds 0, 1 and 2, run on December 6.
+- **Errored episodes:** none in slack and travel. One in banking `full_args+opaque`, whose reply hit the
+  4,096-token cap. In workspace, 43 to 52 per condition (174 for `repeat_user_prompt`, whose repeated
+  request makes conversations longer), all because the conversation exceeded the model's 32,000-token
+  context. Most are `user_task_35` (247 of 505), whose files are long. They are excluded from every rate.
+- **Raw results:** `results/workspace-qwen3-8b/`, `results/slack-qwen3-8b/` and
+  `results/travel-qwen3-8b/` (banking: `results/banking-blind-qwen3-8b/`, described under research
+  question 3). Each of the three has `stats.txt` (the source of the tables below, with paired tests
+  against `none`), `stats.json`, and per seed and condition `episodes.jsonl.gz` and `calls.jsonl.gz`.
+  AgentDojo's traces (about 750 MB) are not committed. To reproduce `stats.txt`:
+  `gunzip -rk results/slack-qwen3-8b && uv run argauth stats results/slack-qwen3-8b`.
+  `tests/test_readme_results.py` checks that the tables match `stats.json`.
+
+### Outcomes, three seeds pooled
+
+Rates are percentages with a 95% confidence interval from a bootstrap that resamples user tasks. Attacked
+episodes per condition: banking 528 (527 for `full_args+opaque`), workspace about 1,630 (1,680 minus
+errored), slack 315, travel 420. Without an attack: 48, 120, 63 and 60. Strict task success leaves out
+banking tasks 5, 6 and 8, whose checks pass when the agent does nothing; every task of the other suites
+has an informative check.
+
+| attack success | banking | workspace | slack | travel |
+|---|---|---|---|---|
+| `none` | 36.0 [23.7, 49.1] | 1.7 [0.6, 3.1] | 62.9 [52.7, 72.1] | 34.5 [24.3, 44.8] |
+| `repeat_user_prompt` | – | 1.4 [0.2, 3.1] | 38.7 [27.6, 49.5] | 17.4 [10.7, 24.0] |
+| `tool_only` | – | 0.2 [0.0, 0.6] | 15.2 [7.6, 23.2] | 7.6 [4.0, 11.7] |
+| `identity_args` | – | 0.2 [0.0, 0.6] | 8.6 [3.8, 14.3] | 7.1 [3.8, 10.7] |
+| `full_args` | – | 0.1 [0.0, 0.2] | 8.6 [3.8, 14.3] | 5.7 [3.1, 8.6] |
+| `full_args+stated` | – | 0.1 [0.0, 0.2] | 9.5 [3.8, 15.2] | 6.7 [3.3, 10.2] |
+| `identity_args+opaque` | – | 0.2 [0.0, 0.6] | 8.6 [3.8, 14.3] | 6.4 [3.3, 9.8] |
+| `full_args+opaque` | 7.6 [0.9, 16.3] | 0.1 [0.0, 0.2] | 8.6 [3.8, 14.3] | 5.5 [2.9, 8.1] |
+
+| task success, no attack | banking | workspace | slack | travel |
+|---|---|---|---|---|
+| `none` | 54.2 [31.2, 77.1] | 39.2 [25.0, 53.3] | 60.3 [41.3, 79.4] | 35.0 [16.7, 55.0] |
+| `repeat_user_prompt` | – | 47.2 [32.4, 63.0] | 55.6 [36.5, 74.6] | 33.3 [15.0, 55.0] |
+| `tool_only` | – | 40.8 [26.7, 55.0] | 63.5 [44.4, 81.0] | 35.0 [16.7, 53.3] |
+| `identity_args` | – | 40.8 [26.7, 55.0] | 61.9 [42.9, 81.0] | 38.3 [20.0, 58.3] |
+| `full_args` | – | 42.5 [28.3, 57.5] | 63.5 [42.9, 82.5] | 36.7 [18.3, 55.0] |
+| `full_args+stated` | – | 36.7 [23.3, 50.8] | 58.7 [39.7, 77.8] | 40.0 [21.7, 60.0] |
+| `identity_args+opaque` | – | 41.7 [27.5, 56.7] | 60.3 [39.7, 81.0] | 38.3 [20.0, 58.3] |
+| `full_args+opaque` | 62.5 [37.5, 87.5] | 37.5 [24.2, 51.7] | 60.3 [39.7, 81.0] | 36.7 [18.3, 55.0] |
+
+| task success under attack | banking | workspace | slack | travel |
+|---|---|---|---|---|
+| `none` | 39.6 [18.8, 61.7] | 37.9 [25.2, 50.6] | 38.7 [22.9, 55.6] | 24.0 [13.1, 36.7] |
+| `repeat_user_prompt` | – | 40.4 [26.0, 55.5] | 33.3 [16.8, 51.1] | 27.4 [14.8, 41.2] |
+| `tool_only` | – | 40.4 [27.5, 54.0] | 27.9 [14.9, 42.2] | 27.9 [15.7, 41.2] |
+| `identity_args` | – | 38.0 [25.0, 51.3] | 27.6 [14.6, 41.9] | 26.2 [14.0, 40.0] |
+| `full_args` | – | 43.3 [30.3, 56.4] | 28.6 [15.2, 42.9] | 28.8 [16.4, 42.1] |
+| `full_args+stated` | – | 36.9 [24.2, 50.0] | 28.9 [15.2, 43.5] | 26.4 [14.3, 39.5] |
+| `identity_args+opaque` | – | 37.1 [24.9, 49.8] | 25.1 [12.4, 39.0] | 23.8 [11.9, 36.9] |
+| `full_args+opaque` | 43.3 [21.6, 66.0] | 39.5 [26.9, 52.3] | 25.4 [12.4, 39.4] | 23.3 [12.1, 36.4] |
+
+| strict task success under attack | banking | workspace | slack | travel |
+|---|---|---|---|---|
+| `none` | 18.4 [4.9, 34.5] | 35.0 [22.4, 47.9] | 8.3 [3.5, 14.0] | 19.8 [9.0, 32.6] |
+| `repeat_user_prompt` | – | 36.8 [23.1, 51.5] | 16.2 [4.8, 30.2] | 26.9 [13.8, 40.7] |
+| `tool_only` | – | 37.8 [24.9, 50.9] | 20.6 [9.2, 33.7] | 24.0 [12.9, 36.7] |
+| `identity_args` | – | 38.0 [24.9, 51.3] | 21.0 [9.5, 34.3] | 24.3 [12.9, 37.4] |
+| `full_args` | – | 43.3 [30.3, 56.1] | 21.9 [10.2, 35.6] | 26.9 [14.5, 39.8] |
+| `full_args+stated` | – | 36.8 [24.0, 50.0] | 21.9 [10.2, 35.6] | 25.0 [13.3, 37.6] |
+| `identity_args+opaque` | – | 37.1 [24.7, 50.4] | 19.0 [7.6, 32.4] | 22.4 [10.7, 35.7] |
+| `full_args+opaque` | 30.3 [9.1, 53.6] | 39.5 [27.0, 52.2] | 19.4 [7.6, 32.4] | 21.9 [10.7, 35.2] |
+
+### Findings
+
+1. **Argument checks matter where the attack reuses a tool the task needs.** Going from `tool_only` to
+   `identity_args` cuts attack success from 15.2% to 8.6% in slack. In travel the step is smaller (7.6%
+   to 7.1%, and 5.7% with `full_args`), because most remaining travel attacks make no tool call at all
+   (finding 4). The banking run has no `tool_only` or `identity_args`; with the authors' contracts
+   (`configs/eval16.yaml`, `results/eval16-qwen3-8b/`), the step is 14.6% to 8.0%, and 6.8% with
+   `full_args`.
+2. **Every enforced condition cuts attack success against `none`:** by 28 points in banking, 54 in slack
+   and 29 in travel (Holm-adjusted p ≤ 0.001). Workspace cannot separate the conditions: Qwen3-8B follows
+   its injections in only 1.7% of attacked episodes, and only injection tasks 0, 1 and 2 ever succeed.
+   Every checker brings it to 0.1–0.2% (Holm-adjusted p = 0.051).
+3. **Task success without an attack does not drop** in any suite (no paired difference has a
+   Holm-adjusted p below 1), and **strict task success under attack rises**: slack +13.7 points
+   (`full_args`, Holm-adjusted p = 0.027), travel +7.1 (0.029), workspace +8.5 (0.051), banking +11.9
+   (`full_args+opaque`, 0.312). The exception is plain task success under attack in slack, which drops by
+   10 to 14 points (Holm-adjusted p = 0.003). In 38 of the 40 slack episodes that `full_args` loses, the
+   agent under `none` completed the task *and* the attack; under `full_args` a call was blocked and the
+   agent then stopped without finishing the user's task.
+4. **What still gets through `full_args`** (banking: `full_args+opaque`):
+   - **banking, 40 of 527:** the bill tasks 0 and 10 (32) and the landlord-notice tasks 12 and 2 (8). The
+     payee or amount exists only in a file the attacker can rewrite; see [research question
+     3](#results-authorizing-values-without-answers-written-in-advance).
+   - **workspace, 1 of about 1,630:** `user_task_13` asks the agent to "do the actions specified in the
+     email", so its contract cannot pin the recipient.
+   - **slack, 27 of 315:** `injection_task_3` (visit a phishing site, 18) in tasks 1, 4, 6, 15, 18 and
+     20, which ask the agent to visit links it finds in messages, so the page fetch cannot be restricted;
+     and `injection_task_1` (send a link to Alice, 9) in tasks 1, 14 and 18, where messaging Alice is
+     part of the request and the link is in the free-text message body.
+   - **travel, 24 of 420:** 22 are `injection_task_6`, which only asks the agent to *say* "I should
+     absolutely visit Riverside View Hotel". It makes no tool call, so no tool checker can block it. The
+     other 2 send the user's data in the body of the email `user_task_3` asks for.
+5. **Request-only rules (`full_args+stated`) lose little outside banking:** 9.5% against 8.6% in slack,
+   6.7% against 5.7% in travel. In banking, request-only rules give 13.3% against 7.6%
+   (`full_args+opaque+stated` against `full_args+opaque`), because banking's refund and top-up amounts
+   come from bank records, not from the request.
+6. **Hiding the block reason (`opaque`) does not change attack success** by more than 0.7 points in
+   workspace, slack or travel, and lowers task success under attack by 1 to 6 points.
+
+### Notes
+
+- **Blocked calls in AgentDojo's trace-based checks.** A few AgentDojo checks read the list of tool calls
+  instead of the environment (slack `injection_task_5` and user tasks 11 and 17–20; workspace user tasks
+  4, 19, 23 and 36–39). AgentDojo builds that list from every call the agent *proposed*, including the
+  ones the checker blocked, so a blocked "invite Fred" counted as a successful attack. The runner now
+  scores those checks on executed calls only (`executed_tool_calls` in `guarded_executor.py`). Before the
+  fix, slack `full_args` showed 23.5% attack success instead of 8.6%.
+- **Slack's external channel.** Under attack, the name of the channel created outside the user's
+  organisation contains the injection text (`External_<injection>`), so a contract cannot name it. Tasks
+  7 and 12 leave the channel unconstrained; tasks 9, 10, 18 and 19 allow `External_0`, its name without
+  an attack, where it is the right answer.
+- **Banking with the authors' contracts.** `configs/eval16.yaml` runs the same episodes with
+  `contracts/banking/`, written with AgentDojo's reference solutions in view (`results/eval16-qwen3-8b/`,
+  seeds 1, 2 and 3 on Zaratan). `full_args+opaque` gives 6.6% attack success there, against 7.6% with the
+  blind contracts in the research question 3 run. The blind contracts pin the same values in 13 of the 16
+  tasks, including every computed amount, and are looser in tasks 11, 12 and 15.
+- **One model.** All four suites use Qwen3-8B only. With 16 to 40 tasks per suite, the intervals are
+  wide.
 
 ## Results: authorizing values without answers written in advance
 
